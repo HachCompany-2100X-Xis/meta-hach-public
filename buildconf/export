@@ -1,0 +1,250 @@
+#!/bin/bash
+
+# Regular colors.
+CK="\e[30;1m"; CR="\e[31;1m"; CG="\e[32;1m"; CY="\e[33;1m"; CB="\e[34;1m"; CM="\e[35;1m"; CC="\e[36;1m";
+CW="\e[37;1m"; CE="\e[0m"; CGBUL="\e[32m\e[4m\e[1m"; CCBUL="\e[36m\e[4m\e[1m"; CYBUL="\e[33m\e[4m\e[1m";
+CRBFL="\e[31m\e[1m\e[5m"; LF="\n"; TB="\t";
+
+# defaults:
+PROJECT_NAME=""
+PREMIRROR_URL=""
+LAYER="public"
+QEMU_MACHINE="qemux86-64"
+
+QEMU_BUILD="false"
+
+SYNC_REPO="false"
+SYNC_DETACH="false"
+
+# Array: TARGETS
+# Description: Contains the list of valid project targets with their descriptions.
+# Each entry is in the format "project_code;description".
+TARGETS=(
+    "r2503;Blackjack portable turbidity meter"
+)
+
+# Load proprietary image info from active layer
+if [ -f ./secrets ]; then
+    source ./secrets
+fi
+
+# Function: color_code
+# Description: Prints a terminal color code, given a number.
+# Parameters:
+#   $1 - The color code number.
+# Returns: None
+color_code(){
+    printf "\e[${1};1m"
+}
+
+# Function: usage
+# Description: Displays the usage guide for the export script, including options and examples.
+# Parameters: None
+# Returns: None
+usage() {
+    echo -e "${LF}"
+    echo -e "Usage: ${CG}source export ${CE}[${CB}options${CE}]"
+
+    echo -e "${TB}-m [project name]"
+
+    # Bullet point list for project names
+    for target in "${TARGETS[@]}"; do
+        name=$(echo $target | cut -d';' -f1)
+        description=$(echo $target | cut -d';' -f2)
+        echo -e "${TB}${TB}• ${name}: ${description}"
+    done
+
+    echo -e "${TB}-p [premirror URL] \t\tdefault: \"${CM}${PREMIRROR_URL}${CE}\""
+    echo -e "${TB}-q \t\t\t\tbuild for qemu (ie. \"host build\") instead of real hardware"
+    echo -e "${TB}-o \t\t\t\tbuild the open source public layer only"
+    echo -e "${TB}-s \t\t\t\trepo init/sync Yocto metadata for project"
+    echo -e "${TB}-d \t\t\t\trepo sync with detach HEAD (-d) option"
+    echo -e "${TB}-w [working directory] \t\tdefault: \"${CM}${WDIR}${CE}\""
+
+    echo -e "${LF}"
+    echo -e "Example, ${CW}First time setup ${CE}\"${CYBUL}source export -m r2503${CE}\""
+    echo -e "${LF}"
+    return 
+}
+
+# Function: distro_is_valid
+# Description: Checks if the given distribution is valid by searching through the TARGETS array.
+# Parameters:
+#   $1 - The distribution name to check.
+# Returns:
+#   0 if the distribution is valid, 1 otherwise.
+distro_is_valid(){
+    for i in "${TARGETS[@]}"; do
+        if [[ $i =~ ^${1}\; ]]; then
+            return 0
+        fi
+    done
+
+    # distro not valid (not found in $TARGETS)
+    return 1
+}
+
+# Function: add_npd_layer
+# Description: Adds the NPD layer to the bblayers.conf file for the current project.
+#              Removes any other NPD project layers from the bblayers.conf file.
+# Parameters: None
+# Returns: None
+add_npd_layer() {
+    local BBLAYERS_CONF="${BUILDDIR}/conf/bblayers.conf"
+
+    for target in "${TARGETS[@]}"; do
+        local name=$(echo "$target" | cut -d';' -f1)
+
+        if [[ "$name" == "$PROJECT_NAME" ]]; then
+            if ! grep -q "$name" "$BBLAYERS_CONF"; then
+                cat "${BUILDDIR}/../sources/meta-hach-${name}/buildconf/npd_layer.conf" >> "$BBLAYERS_CONF"
+            fi
+        else
+            sed -i "/$name/d" "$BBLAYERS_CONF"
+        fi
+    done
+}
+
+# Function: main
+# Description: Prepare the Layer for Yocto build system readiness.
+# Parameters: None
+# Returns: None
+main(){
+    # Check the command line parameters.
+    while [ $# -gt 0 ]; do
+        case $1 in
+            -\?) usage ;;
+            -p) PREMIRROR_URL="$2"
+            shift
+            ;;
+            -m) if [[ "$2" == "" ]]; then
+                    echo -e "${CRBFL}ERROR: When using the \"-m\" option, a Project (DISTRO/MACHINE) name is required.${CE}"
+                    usage
+                    return 1
+                fi
+                if ! distro_is_valid ${2}; then
+                    echo -e "${LF}${CRBFL}ERROR: Invalid project name, See Usage!!!${CE}"
+                    usage
+                    return 1
+                else
+                    PROJECT_NAME="$2"
+                    echo -e "${LF}${CW}PROJECT_NAME${CE}:${TB}${CG}${PROJECT_NAME}${CE}"
+                fi
+                # Move past argument.
+                shift
+                ;;
+            -q) QEMU_BUILD="true" ;;
+            -o) LAYER="public" ;;
+            -s) SYNC_REPO="true" ;;
+            -d) SYNC_REPO="true" ; SYNC_DETACH="true" ;;
+            -w) if [[ "$2" == "" ]]; then
+                    echo -e "${CRBFL}ERROR: When using the \"-w\" option, a working directory is required.${CE}"
+                    usage
+                    return 1
+                else
+                    WDIR="$2"
+                    echo -e "WDIR: ${CY}${WDIR}${CE}"
+                fi
+                shift
+                ;;
+             *) usage
+                 return 1
+        esac
+        shift
+    done
+
+    # Public build of QEMU is not possible.
+    if [[ "$LAYER" == "public" && "$QEMU_BUILD" == true ]]; then
+        echo -e "${LF}${CR}ERROR: QEMU does not support a build using public layer only.${CE}"
+        return 1
+    fi
+    
+    # Sanity check, System must have PROJECT_NAME name if it is being setup for very first time.
+    if [[ "$PROJECT_NAME" == "" ]]; then
+        echo -e "${LF}${CR}ERROR: A PROJECT name is missing!, Yocto must have PROJECT name.${CE}"
+        usage
+        return 1
+    fi
+
+    if [[ "$QEMU_BUILD" == "true" ]]; then
+        echo -e "${CW}MACHINE_NAME${CE}:${TB}${CG}${QEMU_MACHINE}${CE}"
+    else
+        echo -e "${CW}MACHINE_NAME${CE}:${TB}${CG}${PROJECT_NAME}-hw${CE}"
+    fi
+
+    # NOTE: WDIR will be set during Docker Run command so this WDIR will be always set, override if not set for i.MX6ULL
+    if [ -z "${WDIR}" ]; then
+        WDIR="/opt/hachdev/buildsystem/hec/var-imx6ul"
+    fi
+
+    # Use different directories for target build vs QEMU to keep build trees isolated. 
+    BUILDDIR="${WDIR}/build-target"
+    if [[ "$QEMU_BUILD" == "true" ]]; then
+        BUILDDIR="${WDIR}/build-host"
+    fi
+
+    if [[ "$SYNC_REPO" == "true" ]]; then
+        echo -e "${CW}Syncing Yocto metadata using repo manifest at ${MANIFEST_URL[$PROJECT_NAME]}...${CE}"
+        if [ ! -d .repo ]; then
+            echo -e "${CRBFL}ERROR: Yocto metadata repo not initialized, please run \"repo init\" manually first.${CE}"
+            return 1
+        fi
+        repo init --submodules -b develop ${MANIFEST_URL[$PROJECT_NAME]}
+        if [[ "$SYNC_DETACH" == "true" ]]; then
+            echo -e "${CW}Syncing Yocto metadata with detach HEAD option...${CE}"
+            repo sync --detach
+        else
+            repo sync
+        fi
+        echo -e "${CG}Yocto metadata synced.${CE}"
+    fi
+
+    FIRST_TIME=0
+    cd ${WDIR}/sources/poky
+    if [ ! -f ${BUILDDIR}/conf/local.conf ]; then
+        FIRST_TIME=1
+    fi
+
+    # Source Poky Yocto Oe-Init script.
+    . ./oe-init-build-env ${BUILDDIR} >/dev/null
+
+
+    if [ $FIRST_TIME -eq 1 ]; then
+        mkdir -p conf
+        cp ../sources/meta-hach-${LAYER}/buildconf/*.conf conf/
+        sed -e "s,^PROJECT =.*,PROJECT = \"$PROJECT_NAME\"," -i conf/local.conf
+        local distroName=$(cat conf/local.conf | grep "PROJECT =" | awk '{print $3}' | tr -d \'\")
+    else
+        # This block checks and make sure that we have correct PROJECT name in local.conf. User may switch PROJECT
+        # type to build new image from previously set PROJECT.
+        local distroName=$(cat conf/local.conf | grep "PROJECT =" | awk '{print $3}' | tr -d \'\")
+        if [ "$PROJECT_NAME" != "$distroName" ]; then
+            sed -e "s,^PROJECT =.*,PROJECT = '$PROJECT_NAME',g" -i conf/local.conf
+
+            # Re-read changed distro name.
+            distroName=$(cat conf/local.conf | grep "PROJECT =" | awk '{print $3}' | tr -d \'\")
+        fi
+    fi
+
+    # Add NPD specific layer.
+    add_npd_layer
+
+    echo -e "${CW}DISTRO:${CE}${TB}${TB}${CG}${distroName}${CE}"
+    echo -e "${CW}IMAGE:${CE}${TB}${TB}${CG}${LAYER}${CE}"
+    echo -e "${CW}BUILDDIR:${CE}${TB}${CG}${BUILDDIR}${CE}${LF}"
+
+    # Delete the MACHINE= line for qemu if it exists. Do this even if qemu is enabled, so wwhen it's added again below
+    # it isn't duplicated.
+    sed -i "/^MACHINE = \"${QEMU_MACHINE}\"/d" conf/local.conf
+
+    if [[ "$QEMU_BUILD" == "true" ]]; then
+        # add a MACHINE=${QEMU_MACHINE} line after the MACHINE??= line
+        sed -i "/^MACHINE ??=/a MACHINE = \"${QEMU_MACHINE}\"" conf/local.conf 
+    fi
+
+    if [[ ! -z "$PREMIRROR_URL" ]]; then
+        sed -e "s,SOURCE_MIRROR_URL.*,SOURCE_MIRROR_URL = \"$PREMIRROR_URL\"," -i conf/local.conf
+    fi
+}
+
+main "$@"

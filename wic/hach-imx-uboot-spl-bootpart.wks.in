@@ -1,0 +1,30 @@
+# Short-description: Create SD card image with a boot partition based on var-imx-uboot-spl-bootpart.wks.in for i.MX6ULL
+#
+# Long-description:
+# Create an image that can be written onto a SD card using dd to be used for Hach's i.MX6ULL base System on Module.
+#
+# Note: We have extended the '/boot' partition size from 16MB (Original) to 32MB.
+#
+# It uses SPL and u-boot
+#
+# The disk layout used is:
+#  - ----- --------- -------------- -------------- -------------- --------------
+# | | SPL | u-boot  |    boot      |    rootfs1   |    rootfs2   |      -
+#  - ----- --------- -------------- -------------- -------------- --------------
+# ^ ^     ^         ^              ^              ^              ^
+# | |     |         |              |              |              |
+# 0 1kiB  69kiB   4MiB          32MiB   ~3.8GB 3800MiB  ~3.8GB 7600MiB + IMAGE_EXTRA_SPACE (default 10MiB)
+#
+part SPL --source rawcopy --sourceparams="file=SPL" --ondisk mmcblk --no-table --align 1
+part u-boot --source rawcopy --sourceparams="file=${UBOOT_BINARY}" --ondisk mmcblk --no-table --align 69
+part /boot --source bootimg-partition --ondisk mmcblk --fstype=vfat --label boot --active --align 4096 --size 32
+part / --source rootfs --ondisk mmcblk --fstype=ext4 --label rootfs1 --align 4096 --fixed-size 3800M
+part --ondisk mmcblk --fstype=ext4 --label rootfs2 --align 4096 --fixed-size 3800M
+
+bootloader --ptable msdos
+
+# Persistent data partition (survives updates) – fixed 1 GB
+#part /data --source blank --ondisk mmcblk --fstype=ext4 --label data --align 4096 --fixed-size 1024M
+
+# User data partition – fills remaining space
+#part /userdata --source blank --ondisk mmcblk --fstype=ext4 --label userdata --align 4096 --grow
