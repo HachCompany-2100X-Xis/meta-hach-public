@@ -256,38 +256,173 @@ create_emmc_parts()
 	fdisk -u -l $node
 }
 
+# create_emmc_swupdate_parts()
+# {
+# 	echo
+# 	blue_underlined_bold_echo "Creating new partitions"
+
+# 	TOTAL_SECTORS=`cat /sys/class/block/${block}/size`
+# 	SECT_SIZE_BYTES=`cat /sys/block/${block}/queue/hw_sector_size`
+
+# 	BOOTLOAD_RESERVE_SIZE=4
+
+# 	BOOTLOAD_RESERVE_SIZE_BYTES=$((BOOTLOAD_RESERVE_SIZE * 1024 * 1024))
+# 	ROOTFS1_PART_START=$((BOOTLOAD_RESERVE_SIZE_BYTES / SECT_SIZE_BYTES))
+
+# 	DATA_SIZE_BYTES=$((DATA_SIZE * 1024 * 1024))
+# 	DATA_PART_SIZE=$((DATA_SIZE_BYTES / SECT_SIZE_BYTES))
+
+# 	ROOTFS1_PART_SIZE=$((( TOTAL_SECTORS - ROOTFS1_PART_START - DATA_PART_SIZE ) / 2))
+# 	ROOTFS2_PART_SIZE=$ROOTFS1_PART_SIZE
+
+# 	ROOTFS2_PART_START=$((ROOTFS1_PART_START + ROOTFS1_PART_SIZE))
+# 	DATA_PART_START=$((ROOTFS2_PART_START + ROOTFS2_PART_SIZE))
+
+# 	ROOTFS1_PART_END=$((ROOTFS2_PART_START - 1))
+# 	ROOTFS2_PART_END=$((DATA_PART_START - 1))
+
+# 	(echo n; echo p; echo $rootfspart;  echo $ROOTFS1_PART_START; echo $ROOTFS1_PART_END; \
+# 	 echo n; echo p; echo $rootfs2part; echo $ROOTFS2_PART_START; echo $ROOTFS2_PART_END; \
+# 	 echo n; echo p; echo $datapart;    echo $DATA_PART_START; echo; \
+# 	 echo p; echo w) | fdisk -u $node > /dev/null
+
+# 	sync; sleep 1
+# 	fdisk -u -l $node
+# }
+
 create_emmc_swupdate_parts()
 {
-	echo
-	blue_underlined_bold_echo "Creating new partitions"
+    echo
+    blue_underlined_bold_echo "Creating new partitions"
 
-	TOTAL_SECTORS=`cat /sys/class/block/${block}/size`
-	SECT_SIZE_BYTES=`cat /sys/block/${block}/queue/hw_sector_size`
+    # Enable verbose debug by setting DEBUG_PARTITION=1 (default: 1 for recovery script)
+    # Helper: only print debug when enabled
+    : "${DEBUG_PARTITION:=1}"
+    dbg() {
+        [[ "${DEBUG_PARTITION}" == "1" ]] && blue_bold_echo "DEBUG: $*"
+        return 0
+    }
 
-	BOOTLOAD_RESERVE_SIZE=4
+    TOTAL_SECTORS=$(cat /sys/class/block/${block}/size)
+    SECT_SIZE_BYTES=$(cat /sys/block/${block}/queue/hw_sector_size)
+    if [[ -z "${TOTAL_SECTORS}" || -z "${SECT_SIZE_BYTES}" || "${SECT_SIZE_BYTES}" -le 0 ]]; then
+        red_bold_echo "ERROR: Failed to read block geometry for ${block}"
+        red_bold_echo "TOTAL_SECTORS='${TOTAL_SECTORS}' SECT_SIZE_BYTES='${SECT_SIZE_BYTES}'"
+        exit 1
+    fi
 
-	BOOTLOAD_RESERVE_SIZE_BYTES=$((BOOTLOAD_RESERVE_SIZE * 1024 * 1024))
-	ROOTFS1_PART_START=$((BOOTLOAD_RESERVE_SIZE_BYTES / SECT_SIZE_BYTES))
+    # Print geometry
+    local total_mib total_gib
+    total_mib=$(( TOTAL_SECTORS * SECT_SIZE_BYTES / 1024 / 1024 ))
+    total_gib=$(( total_mib / 1024 ))
 
-	DATA_SIZE_BYTES=$((DATA_SIZE * 1024 * 1024))
-	DATA_PART_SIZE=$((DATA_SIZE_BYTES / SECT_SIZE_BYTES))
+    dbg "Device: node=${node}, block=${block}"
+    dbg "Geometry: TOTAL_SECTORS=${TOTAL_SECTORS}, SECT_SIZE_BYTES=${SECT_SIZE_BYTES} bytes/sector"
+    dbg "Capacity: ~${total_mib} MiB (~${total_gib} GiB)"
 
-	ROOTFS1_PART_SIZE=$((( TOTAL_SECTORS - ROOTFS1_PART_START - DATA_PART_SIZE ) / 2))
-	ROOTFS2_PART_SIZE=$ROOTFS1_PART_SIZE
+    # Reserve for SPL/U-Boot, etc., in MiB
+    BOOTLOAD_RESERVE_SIZE=4
+    BOOTLOAD_RESERVE_SIZE_BYTES=$((BOOTLOAD_RESERVE_SIZE * 1024 * 1024))
+    FIRST_USABLE_SECT=$((BOOTLOAD_RESERVE_SIZE_BYTES / SECT_SIZE_BYTES))
+    dbg "BOOTLOAD_RESERVE_SIZE=${BOOTLOAD_RESERVE_SIZE} MiB => FIRST_USABLE_SECT=${FIRST_USABLE_SECT}"
 
-	ROOTFS2_PART_START=$((ROOTFS1_PART_START + ROOTFS1_PART_SIZE))
-	DATA_PART_START=$((ROOTFS2_PART_START + ROOTFS2_PART_SIZE))
+    # Required size variables must exist (you set these when swupdate==1)
+    : "${ROOTFS_SIZE:?ROOTFS_SIZE (MiB) must be set}"
+    : "${DATA_SIZE:?DATA_SIZE (MiB) must be set}"
+    : "${USER_SIZE:=0}"	# optional; 0 means consume remainder
+    dbg "Requested sizes (MiB): ROOTFS_SIZE=${ROOTFS_SIZE}, DATA_SIZE=${DATA_SIZE}, USER_SIZE=${USER_SIZE} (0=remainder)"
 
-	ROOTFS1_PART_END=$((ROOTFS2_PART_START - 1))
-	ROOTFS2_PART_END=$((DATA_PART_START - 1))
+    # Helper: MiB <-> sectors conversions
+    mib_to_sectors() {
+        echo $(( $1 * 1024 * 1024 / SECT_SIZE_BYTES ))
+    }
+    sectors_to_mib() {
+        echo $(( $1 * SECT_SIZE_BYTES / 1024 / 1024 ));
+    }
 
-	(echo n; echo p; echo $rootfspart;  echo $ROOTFS1_PART_START; echo $ROOTFS1_PART_END; \
-	 echo n; echo p; echo $rootfs2part; echo $ROOTFS2_PART_START; echo $ROOTFS2_PART_END; \
-	 echo n; echo p; echo $datapart;    echo $DATA_PART_START; echo; \
-	 echo p; echo w) | fdisk -u $node > /dev/null
+    ROOTFS_PART_SECT=$(mib_to_sectors ${ROOTFS_SIZE})
+    DATA_PART_SECT=$(mib_to_sectors ${DATA_SIZE})
 
-	sync; sleep 1
-	fdisk -u -l $node
+    if [[ ${USER_SIZE} -gt 0 ]]; then
+        USER_PART_SECT=$(mib_to_sectors ${USER_SIZE})
+    else
+        USER_PART_SECT=0
+    fi
+
+    dbg "Computed sizes (sectors): ROOTFS_PART_SECT=${ROOTFS_PART_SECT} (~$(sectors_to_mib ${ROOTFS_PART_SECT}) MiB)"
+    dbg "Computed sizes (sectors): DATA_PART_SECT=${DATA_PART_SECT} (~$(sectors_to_mib ${DATA_PART_SECT}) MiB)"
+    if [[ ${USER_PART_SECT} -gt 0 ]]; then
+        dbg "Computed sizes (sectors): USER_PART_SECT=${USER_PART_SECT} (~$(sectors_to_mib ${USER_PART_SECT}) MiB)"
+    else
+        dbg "Computed sizes (sectors): USER_PART_SECT=0 (use remainder)"
+    fi
+
+    # Partition starts/ends
+    ROOTFS1_PART_START=${FIRST_USABLE_SECT}
+    ROOTFS1_PART_END=$((ROOTFS1_PART_START + ROOTFS_PART_SECT - 1))
+
+    ROOTFS2_PART_START=$((ROOTFS1_PART_END + 1))
+    ROOTFS2_PART_END=$((ROOTFS2_PART_START + ROOTFS_PART_SECT - 1))
+
+    DATA_PART_START=$((ROOTFS2_PART_END + 1))
+    DATA_PART_END=$((DATA_PART_START + DATA_PART_SECT - 1))
+
+    USER_PART_START=$((DATA_PART_END + 1))
+    if [[ ${USER_PART_SECT} -gt 0 ]]; then
+        USER_PART_END=$((USER_PART_START + USER_PART_SECT - 1))
+    else
+        USER_PART_END=""   # blank => fdisk extends to end of disk
+    fi
+
+    dbg "Layout (sector ranges):"
+    dbg "    p${rootfspart} rootfs1: ${ROOTFS1_PART_START} .. ${ROOTFS1_PART_END}  (~$(( (ROOTFS1_PART_END-ROOTFS1_PART_START+1)*SECT_SIZE_BYTES/1024/1024 )) MiB)"
+    dbg "    p${rootfs2part} rootfs2: ${ROOTFS2_PART_START} .. ${ROOTFS2_PART_END}  (~$(( (ROOTFS2_PART_END-ROOTFS2_PART_START+1)*SECT_SIZE_BYTES/1024/1024 )) MiB)"
+    dbg "    p${datapart} data:   ${DATA_PART_START} .. ${DATA_PART_END}  (~$(( (DATA_PART_END-DATA_PART_START+1)*SECT_SIZE_BYTES/1024/1024 )) MiB)"
+    if [[ -n "${USER_PART_END}" ]]; then
+        dbg "    p${userpart} user:   ${USER_PART_START} .. ${USER_PART_END}  (~$(( (USER_PART_END-USER_PART_START+1)*SECT_SIZE_BYTES/1024/1024 )) MiB)"
+    else
+        dbg "    p${userpart} user:   ${USER_PART_START} .. <end-of-disk>"
+    fi
+
+    # Sanity checks (avoid exceeding disk)
+    # Note: TOTAL_SECTORS is total sectors, last valid sector index is TOTAL_SECTORS-1
+    if [[ -n "${USER_PART_END}" ]]; then
+        if [[ ${USER_PART_END} -ge $((TOTAL_SECTORS - 1)) ]]; then
+            red_bold_echo "ERROR: Partition layout exceeds disk size."
+            red_bold_echo "TOTAL_SECTORS=${TOTAL_SECTORS} USER_PART_END=${USER_PART_END}"
+            exit 1
+        fi
+    else
+        if [[ ${USER_PART_START} -ge $((TOTAL_SECTORS - 1)) ]]; then
+            red_bold_echo "ERROR: No space left for USER partition."
+            exit 1
+        fi
+    fi
+
+    # Create partitions:
+    #  p1=rootfs1, p2=rootfs2, p3=data, p4=user
+    (
+        echo n; echo p; echo ${rootfspart};  echo ${ROOTFS1_PART_START}; echo ${ROOTFS1_PART_END};
+        echo n; echo p; echo ${rootfs2part}; echo ${ROOTFS2_PART_START}; echo ${ROOTFS2_PART_END};
+        echo n; echo p; echo ${datapart};    echo ${DATA_PART_START};    echo ${DATA_PART_END};
+        echo n; echo p; echo ${userpart};    echo ${USER_PART_START};    echo ${USER_PART_END};
+        echo p; echo w
+    ) | fdisk -u ${node} > /dev/null
+
+    sync; sleep 1
+
+    # Encourage the kernel to re-read the table (often helps on busy systems)
+    #partprobe ${node} 2>/dev/null || true
+
+    # Print final partition table
+    blue_underlined_bold_echo "Partition table after creation:"
+    fdisk -u -l ${node}
+
+    # lsblk snapshot (more user-friendly)
+    if command -v lsblk >/dev/null 2>&1; then
+        blue_underlined_bold_echo "lsblk view:"
+        lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL,PARTUUID "${node}" 2>/dev/null || lsblk "${node}"
+    fi
 }
 
 format_emmc_parts()
@@ -299,9 +434,17 @@ format_emmc_parts()
 		mkfs.vfat ${node}${part}${bootpart} -n ${FAT_VOLNAME}
 		mkfs.ext4 ${node}${part}${rootfspart} -L rootfs
 	elif [[ $swupdate == 1 ]] ; then
+		# Original layout from variscite was: Only 2 rootfs partitions and data.
+		# mkfs.ext4 ${node}${part}${rootfspart}  -L rootfs1
+		# mkfs.ext4 ${node}${part}${rootfs2part} -L rootfs2
+		# mkfs.ext4 ${node}${part}${datapart}    -L data
+
+		# Updated layout for Hach i.MX6ULL platform with 8GB eMMC part from Variscite is:
+		#   - 2 rootfs partitions (Bank A/B SWupdate Double-Copy), Data, and user (rest of disk)
 		mkfs.ext4 ${node}${part}${rootfspart}  -L rootfs1
 		mkfs.ext4 ${node}${part}${rootfs2part} -L rootfs2
 		mkfs.ext4 ${node}${part}${datapart}    -L data
+		mkfs.ext4 ${node}${part}${userpart}    -L user
 	fi
 	sync; sleep 1
 }
@@ -392,7 +535,7 @@ start_udev()
 usage()
 {
 	echo
-	echo "This script installs Yocto on the SOM's internal storage device"
+	echo "This script installs Yocto on the SOM's internal storage device for Hach i.MX6UL/MX6ULL/MX6ULZ/MX7 platforms."
 	echo
 	echo " Usage: $0 OPTIONS"
 	echo
@@ -413,11 +556,13 @@ finish()
 }
 
 
-blue_underlined_bold_echo "*** Variscite MX6UL/MX6ULL/MX6ULZ/MX7 Yocto eMMC/NAND Recovery ***"
+blue_underlined_bold_echo "*** Hach MX6UL/MX6ULL Yocto eMMC/NAND Recovery using Variscite Dart SOM ***"
 echo
 
 VARSOMMX7_VARIANT=""
-swupdate=0
+
+# Hach: Set to 1 for 2 rootfs partitions for swupdate double-copy method. For All Hach i.MX6UL/MX6ULL/MX6ULZ platforms.
+swupdate=1
 
 SOC=`cat /sys/bus/soc/devices/soc0/soc_id`
 if [[ $SOC == i.MX6UL* ]] ; then
@@ -444,6 +589,7 @@ elif [[ $SOC == i.MX7D ]] ; then
 	fi
 fi
 
+# Hach: Do we need to check for CODEC & WIFI_MOD? Our custom Variscite SOM part is non-wireless and may not have CODEC.
 CODEC=`detect_codec_chip`
 WIFI_MOD=`detect_wifi_module`
 
@@ -600,6 +746,10 @@ elif [[ $STORAGE_DEV == "emmc" ]] ; then
 	if [[ $BOARD == *6ul* ]] ; then
 		block=mmcblk1
 		KERNEL_DTBS="${soc}-${som}-${carrier}-${STORAGE_DEV}-*.dtb"
+
+		# HACH: Do we need to set hach.dtb instead?
+		#KERNEL_DTBS="hach.dtb"
+
 		FAT_VOLNAME=BOOT-VAR6UL
 	elif [[ $BOARD == "mx7" ]] ; then
 		block=mmcblk2
@@ -619,12 +769,25 @@ elif [[ $STORAGE_DEV == "emmc" ]] ; then
 		bootpart=1
 		rootfspart=2
 	elif [[ $swupdate == 1 ]] ; then
+		# Original partition layout from variscite was:
+		# bootpart=none
+		# rootfspart=1
+		# rootfs2part=2
+		# datapart=3
+
+		# DATA_SIZE=200
+
+		# Updated partition layout for Hach i.MX6ULL platform with 8GB eMMC part from Variscite is:
 		bootpart=none
 		rootfspart=1
 		rootfs2part=2
 		datapart=3
+		userpart=4
 
-		DATA_SIZE=200
+		# All in MiB
+		ROOTFS_SIZE=2560	# ~2.5GiB
+		DATA_SIZE=1536		# 1.5GiB
+		USER_SIZE=0			# Set to 0 to use "rest of disk" or 1GiB, whichever is smaller
 	fi
 
 	check_images

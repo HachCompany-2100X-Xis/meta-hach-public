@@ -1,30 +1,111 @@
-# Short-description: Create SD card image with a boot partition based on var-imx-uboot-spl-bootpart.wks.in for i.MX6ULL
+# Short-description:
+#   - Create SD/eMMC image for Hach i.MX6ULL with dual-rootfs (SWUpdate),
+#   - persistent data, and user partition.
 #
-# Long-description:
-# Create an image that can be written onto a SD card using dd to be used for Hach's i.MX6ULL base System on Module.
+# Disk layout (OLD Style with dedicated boot partition) [Obsolete]:
 #
-# Note: We have extended the '/boot' partition size from 16MB (Original) to 32MB.
+#  - ----- --------- -------------- ------------ ------------ -------- ----------
+# | | SPL | u-boot  |   boot (32M) | rootfs1    | rootfs2    | data   | user
+#  - ----- --------- -------------- ------------ ------------ -------- ----------
+# ^ ^     ^         ^              ^            ^            ^        ^
+# | |     |         |              |            |            |        |
+# 0 1KiB  69KiB   4MiB          32MiB         2592MiB     5184MiB    ...
 #
-# It uses SPL and u-boot
+# Notes:
+# - boot vfat partition
+# - rootfs1 ext4 fixed ~2.5GiB
+# - rootfs2 ext4 fixed ~2.5GiB
+# - data ext4 fixed 1GiB (persistent across update)
+# - user ext4 grows to fill remaining space
 #
-# The disk layout used is:
-#  - ----- --------- -------------- -------------- -------------- --------------
-# | | SPL | u-boot  |    boot      |    rootfs1   |    rootfs2   |      -
-#  - ----- --------- -------------- -------------- -------------- --------------
-# ^ ^     ^         ^              ^              ^              ^
-# | |     |         |              |              |              |
-# 0 1kiB  69kiB   4MiB          32MiB   ~3.8GB 3800MiB  ~3.8GB 7600MiB + IMAGE_EXTRA_SPACE (default 10MiB)
+# Recommended layout for 8GB eMMC:
+#   Raw: SPL @ 1KiB
+#   Raw: U-Boot @ 69KiB
+#   p1: /boot      vfat     32M
+#   p2: rootfs1    ext4   2560M   (SWUpdate bank A - populated)
+#   p3: rootfs2    ext4   2560M   (SWUpdate bank B - empty)
+#   p4: /data      ext4   1536M   (persistent data)
+#   p5: /user      ext4   1024M   (persistent data, fills remaining space)
 #
+# Partitioning note (msdos/MBR):
+# -----------------------------
+#   - We need 5+ partitions (boot, rootfs1, rootfs2, data, user).
+#   - MBR allows only 4 primary partitions, so we create an extended partition
+#       - As the 4th primary and place data and user as logical partitions.
+#
+# HELP GUIDE:
+#
+# Note: Make sure that source export -m <machine> is already done and Bitbake is ready to take commands. 'wic' command
+#       is part of Bitbake so when below command executed from terminal, it will be executed in the context of Bitbake 
+#       environment.
+#
+# On Bitbake Shell $
+#   - $: wic help kickstart - for general syntax and options
+#
+#   - To list partitions in the generated WIC image,
+#     $: wic ls tmp/deploy/images/r2503-hw/hach-recovery-image-r2503-hw.wic
+#
+#   - To inspect the generated WIC image's partitions details, you can use the following command:
+#     $: wic ls tmp/deploy/images/r2503-hw/hach-recovery-image-r2503-hw.wic:1
+#.      - Where ':1' indicates the first partition in the WIC image.
+#         You can change this number to inspect other partitions as needed.
+#
+# Post build, from your Host computer Shell to inspect build WIC Image (not Bitbake Shell):
+#   -  fdisk -u \
+#            -l \
+#            /opt/hachdev/buildsystem/hec/var-imx6ul/build-target/tmp/deploy/images/r2503-hw/hach-recovery-image-r2503-hw.wic
+#
+#.  - Using loopback device to mount and inspect partitions:
+#     1. Create loopback device for the WIC image:
+#        $: sudo losetup -Pf \
+#                        --show \
+#                       /opt/hachdev/buildsystem/hec/var-imx6ul/build-target/tmp/deploy/images/r2503-hw/hach-recovery-image-r2503-hw.wic
+#
+#     2. Inspect using 'lsblk'
+#        $: lsblk -f -o NAME,FSTYPE,LABEL,SIZE /dev/loopX
+#
+#     3. After inspection, unmount the partition and detach the loop device:
+#        $: sudo losetup -d /dev/loopX
+
+# ------------------------------------------------------------------
+# Bootloader (raw, no partition table entries)
+# ------------------------------------------------------------------
 part SPL --source rawcopy --sourceparams="file=SPL" --ondisk mmcblk --no-table --align 1
+
 part u-boot --source rawcopy --sourceparams="file=${UBOOT_BINARY}" --ondisk mmcblk --no-table --align 69
+
+
+# ------------------------------------------------------------------
+# **** Primary partitions [Boot + Rootfs1 + Rootfs2] ****
+# ------------------------------------------------------------------
+
+# VFAT boot partition (holds zImage + DTBs + boot scripts)
 part /boot --source bootimg-partition --ondisk mmcblk --fstype=vfat --label boot --active --align 4096 --size 32
-part / --source rootfs --ondisk mmcblk --fstype=ext4 --label rootfs1 --align 4096 --fixed-size 3800M
-part --ondisk mmcblk --fstype=ext4 --label rootfs2 --align 4096 --fixed-size 3800M
 
+# Root filesystem A (SWUpdate bank A)
+part / --source rootfs --ondisk mmcblk --fstype=ext4 --label rootfs1 --align 4096 --fixed-size 2560M
+
+# Root filesystem B (SWUpdate bank B) - blank but formatted ext4
+part /rootfs2 --source empty --ondisk mmcblk --fstype=ext4 --label rootfs2 --align 4096 --fixed-size 2560M
+
+
+# ------------------------------------------------------------------
+# **** Extended partition container [Extended (Primary 4)] - Dynamic
+#
+# DO NOTE THAT WE DO NOT HAVE TO ADD LOGICAL AND EXTENDED PARTITION
+# DEFINITIONS IN THE WKS FILE. WIC TOOL AUTOMATICALLY CREATES EXTENDED
+# PARTITION IF LOGICAL PARTITIONS ARE DEFINED.
+#
+# ------------------------------------------------------------------
+
+# Logical: Persistent data partition (fixed 1.5GiB)
+part /data --source empty --ondisk mmcblk --fstype=ext4 --label data --align 4096 --fixed-size 1536M
+
+# Logical: Persistent User partition (fills remaining disk space, ~1 GiB)
+part /user --source empty --ondisk mmcblk --fstype=ext4 --label user --align 4096 --fixed-size 1024M
+
+# ------------------------------------------------------------------
+# Partition table - MSDOS/MBR (legacy)
+# ------------------------------------------------------------------
 bootloader --ptable msdos
-
-# Persistent data partition (survives updates) – fixed 1 GB
-#part /data --source blank --ondisk mmcblk --fstype=ext4 --label data --align 4096 --fixed-size 1024M
-
-# User data partition – fills remaining space
-#part /userdata --source blank --ondisk mmcblk --fstype=ext4 --label userdata --align 4096 --grow
+#bootloader --ptable gpt
