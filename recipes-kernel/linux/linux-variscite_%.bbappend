@@ -16,6 +16,7 @@ DEPENDS += "firmware-imx"
 
 SRC_URI:append = " \
     file://defconfig \
+    file://power-management.cfg \
     file://sdma-embedded.cfg \
 "
 
