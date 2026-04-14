@@ -17,21 +17,21 @@ index 4f84c23bd5ab..9ce15dc1411b 100644
 +    status = "okay";
 +
 +    // 3.2" Portrait MIP Display
-+    //mipDisplay: ecspi@0{
-+    //    compatible        = "sharp,ls032b7dd02";
-+    //    reg               = <0>;
-+    //    spi-max-frequency = <2000000>;
-+    //    spi-cs-high;
-+    //    disp-gpios        = <&gpio5 1 GPIO_ACTIVE_HIGH>; // SER_LCD_ON_OFF
-+    //    extcomin-gpios    = <&gpio5 8 GPIO_ACTIVE_HIGH>; // SER_LCD_EXTCOM
-+    //    status = "okay";
-+    //};
-+    spidev@0 {
-+        compatible = "var,spidev";
-+        spi-max-frequency = <12000000>;
-+        reg = <0>;
++    mipDisplay: ecspi@0{
++        compatible        = "sharp,ls032b7dd02";
++        reg               = <0>;
++        spi-max-frequency = <2000000>;
++        spi-cs-high;
++        disp-gpios        = <&gpio5 1 GPIO_ACTIVE_HIGH>; // SER_LCD_ON_OFF
++        extcomin-gpios    = <&gpio5 8 GPIO_ACTIVE_HIGH>; // SER_LCD_EXTCOM
 +        status = "okay";
 +    };
++    //spidev@0 {
++    //    compatible = "var,spidev";
++    //    spi-max-frequency = <12000000>;
++    //    reg = <0>;
++    //    status = "okay";
++    //};
 +};
 +
 +&iomuxc {

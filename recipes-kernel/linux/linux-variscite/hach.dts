@@ -1,0 +1,27 @@
+/*
+ * Copyright (C) 2024 Variscite Ltd. - https://www.variscite.com
+ * Copyright (C) 2026 Hach Company   - https://www.hach.com
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ */
+
+/dts-v1/;
+
+// NXP i.MX6ULL SoC specific device tree include
+#include "imx6ull.dtsi"
+
+// Include the DART-6UL base configuration for i.MX6ULL
+#include "imx6ull-var-dart.dtsi"
+
+#include "imx6ul-imx6ull-var-dart-emmc.dtsi"
+#include "imx6ul-imx6ull-var-dart-wifi-brcm.dtsi"
+#include "imx6ul-imx6ull-var-dart-wm8731.dtsi"
+
+#include "imx6ull-var-dart-6ulcustomboard.dtsi"
+
+/ {
+    model = "Variscite DART-6UL with i.MX6ULL, eMMC, WiFi BRCM & WM8731 support on VAR-6ULCustomBoard";
+    compatible = "variscite,imx6ul-var-dart", "fsl,imx6ull";
+};

@@ -12,11 +12,10 @@ DEPENDS += "firmware-imx"
 # Keep these defs here as reference.
 #SRCBRANCH = "lf-6.6.y_6.6.52-2.2.0_var01"
 #SRC_URI = "${KERNEL_SRC};branch=${SRCBRANCH}"
-#SRCREV = "7856afe23788bd7af0b8ec45d3c8c9efbd872f71"
+#SRCREV = "f12bfe6d61b105c95184b7d4015e9969c2a8a622"
 
 SRC_URI:append = " \
     file://defconfig \
-    file://0001-add-spi-2-for-mip-display.patch \
     file://sdma-embedded.cfg \
 "
 
