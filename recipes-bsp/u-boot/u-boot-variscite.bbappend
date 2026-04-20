@@ -6,4 +6,10 @@
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/u-boot-fw-utils:"
 
-SUMMARY = "U-Boot for Variscite's i.MX boards"
+FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
+
+SUMMARY = "U-Boot for HACH products based on Variscite's i.MX System-On-Modules."
+
+SRC_URI:append = "\
+    file://0001-hach-device-support-with-custom-dts-and-config.patch \
+"

@@ -1,0 +1,445 @@
+/*
+ * Copyright (C) 2026 Hach Company - https://www.hach.com
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ */
+
+/dts-v1/;
+
+#include "imx6ull.dtsi"
+
+#include "imx6ull-var-dart.dtsi"
+#include "imx6ul-imx6ull-var-dart-emmc.dtsi"
+
+#include <dt-bindings/input/input.h>
+
+/ {
+	model = "Hach devices based on Variscite DART-6UL with i.MX6ULL, eMMC, SD card & WM8904";
+	compatible = "variscite,imx6ul-var-dart", "fsl,imx6ull, hach,imx6ul-var-dart";
+
+	aliases {
+		ethernet0 = &fec1;
+	};
+
+	chosen {
+		stdout-path = &uart1;
+	};
+
+	// Gpio based matrix Keyboard
+	matrix_keypad: matrix-keypad@0 {
+		compatible = "gpio-matrix-keypad";
+
+		col-gpios = <
+			&gpio2  8 GPIO_ACTIVE_LOW
+			&gpio2  9 GPIO_ACTIVE_LOW
+			&gpio2 10 GPIO_ACTIVE_LOW
+		>;
+		row-gpios = <
+			&gpio2 11 GPIO_ACTIVE_HIGH
+			&gpio2 12 GPIO_ACTIVE_HIGH
+			&gpio2 13 GPIO_ACTIVE_HIGH
+		>;
+
+		//            COL_1           COL_2               COL_3
+		// --------------||--------------||------------------||------------
+		//       ||      ||              ||                  ||
+		// ROW_1 ------ HOME ---------- Left  ---------- <Not Assigned> ---
+		//       ||      ||              ||                  ||
+		// ROW_2 ------- UP  ---------- ENTER ------------- DOWN ----------
+		//       ||      ||              ||                  ||
+		// ROW_3 ------ BACK ---------- RIGHT ------------- END -----------
+		//       ||      ||              ||                  ||
+		// --------------||--------------||--------------------------------
+		//
+		// key assignment MACRO definition - MATRIX_KEY(row, col, code)
+		linux,keymap =  <
+			MATRIX_KEY(0,   0,  KEY_HOME)
+			MATRIX_KEY(0,   1,  KEY_LEFT)
+			MATRIX_KEY(1,   0,  KEY_UP)
+			MATRIX_KEY(1,   1,  KEY_ENTER)
+			MATRIX_KEY(1,   2,  KEY_DOWN)
+			MATRIX_KEY(2,   0,  KEY_BACKSPACE)
+			MATRIX_KEY(2,   1,  KEY_RIGHT)
+			MATRIX_KEY(2,   2,  KEY_END)
+		>;
+
+		// Debounce time and column scan time can be adjusted based on our need.
+		debounce-delay-ms = <10>;
+		col-scan-delay-us = <100>;
+	};
+
+	regulators {
+		reg_sd1_vmmc: regulator_sd1_vmmc {
+			compatible = "regulator-fixed";
+			regulator-name = "VSD_3V3";
+			regulator-min-microvolt = <3300000>;
+			regulator-max-microvolt = <3300000>;
+		};
+
+		reg_v5: regulator-v5 {
+			compatible = "regulator-fixed";
+			regulator-name = "V5";
+			regulator-min-microvolt = <5000000>;
+			regulator-max-microvolt = <5000000>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&pinctrl_v5_power>;
+			gpio = <&gpio1 24 GPIO_ACTIVE_HIGH>;
+			enable-active-high;
+			regulator-always-on;
+			regulator-boot-on;
+			regulator-state-mem {
+				regulator-off-in-suspend;
+			};
+		};
+	};
+
+	/*
+	 * Part of imx6ul-imx6ull-var-dart.dtsi
+	 *  - Disable sound as WM8904 codec is not used on Hach products
+	 *  - Disable the sound card first (it references &codec and &sai2)
+	 */
+	sound {
+		status = "disabled";
+	};
+	/delete-node/ sound;
+}
+
+/*
+ * Remove WiFi pinctrl group as WiFi is not supported on Hach products
+ */
+&iomuxc_snvs {
+	/delete-node/ pinctrl_wifi;
+};
+
+/*
+ * Disable Audio Codec from I2C2 and SAI2
+ */
+&i2c2 {
+	status = "okay";
+	codec {
+		status = "disabled";
+	};
+};
+&sai2 {
+	status = "disabled";
+};
+
+/*
+ * Disable TSC (resistive touchscreen controller) + its pinmux for Hach products
+ */
+&tsc {
+	status = "disabled";
+};
+&iomuxc {
+	/delete-node/ pinctrl_tsc;
+};
+
+/*
+ * Disable Bluetooth UART
+ */
+&uart2 {
+	status = "disabled";
+};
+&iomuxc {
+	/delete-node/ pinctrl_uart2;
+};
+
+/*
+ * Disable PXP (2D pixel pipeline) - not needed since we're not using the parallel display interface at all
+ * TODO: move it to the NPD level...
+ */
+&pxp {
+	status = "disabled";
+};
+&pxp_v4l2 {
+	status = "disabled";
+};
+&lcdif {
+	status = "disabled";
+};
+
+/*
+ * TODO: Remove this config since IRQ for Hach is on differenet line.
+ */
+&iomuxc_snvs {
+	/delete-node/ pinctrl_rtc;
+};
+
+/*
+ * I2C-1
+ */
+&i2c1 {
+	clock-frequency = <100000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_i2c1>;
+	status = "okay";
+
+	pcf2131_rtc: pcf2131@53{
+		compatible = "nxp,pcf2131";
+		reg = <0x53>;
+		#clock-cells = <0>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_rtc>;
+
+		interrupt-parent = <&gpio5>;
+		interrupts = <01 IRQ_TYPE_EDGE_FALLING>;
+
+		wakeup-source;
+
+		status = "enabled";
+	};
+};
+
+/*
+ * Defined at imx6ul-imx6ull-var-dart.dtsi
+ */
+&i2c2 {
+	clock-frequency = <100000>;
+	status = "okay";
+
+	// Refer - https://www.kernel.org/doc/Documentation/devicetree/bindings/power/supply/bq25890.txt
+	batteryCharger: bq25890@6A {
+		compatible = "ti,bq25890";
+		reg = <0x6A>;
+
+		// The INT pin sends active low, 256-µs pulse to host to report charger device status and fault.
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_charger_irq>;
+		interrupt-parent = <&gpio4>;
+		interrupts = <14 IRQ_TYPE_EDGE_FALLING>;
+
+		// maximum charging voltage (in uV) - 4.192 VDC
+		ti,battery-regulation-voltage = <4192000>;
+
+		// maximum charging current (in uA) - 1024 mA
+		ti,charge-current = <1024000>;
+
+		// charge will be terminated when current in constant-voltage phase drops below this value (in uA) - 256 mA
+		ti,termination-current = <256000>;
+
+		// maximum charge current during precharge phase (in uA)
+		ti,precharge-current = <128000>;
+
+		// when battery is charging and it is below minimum system voltage, the system will be regulated above
+		// minimum-sys-voltage setting (in uV) - 3.0 VDC
+		ti,minimum-sys-voltage = <3000000>;
+
+		// VBUS voltage level in boost mode (in uV) - 5 VDC
+		ti,boost-voltage = <5000000>;
+
+		// maximum allowed current draw in boost mode (in uA) - 1.2 A
+		ti,boost-max-current = <1200000>;
+
+		// charge timer in hours: 5,8,12 and 20 - 8 hours
+		ti,charge-timer= <8>;
+
+		// IR Compensation Resistor Setting (uOhm) - 0mOhm
+		ti,compensation-resistor= <00000>;
+
+		//IR Compensation Voltage Clamp (uV) - 96mV
+		ti,compensation-voltage= <96000>;
+
+		// Below three settings are Optional properties //
+
+		// if present boost mode frequency will be 500kHz, otherwise 1.5MHz, we want 1.5 MHZ so disable this propert
+		//ti,boost-low-freq;
+
+		// If present the ILIM resistor will be used and the input current will be the lower between the resistor setting
+		// and the IINLIM register setting. We need this property.
+		ti,use-ilim-pin;
+
+		// Temperature above which the charge current is lowered, to avoid overheating (in degrees Celsius). If omitted,
+		// the default setting will be used (120 degrees)
+		ti,thermal-regulation-threshold = <120>;
+
+		status = "enabled";
+	};
+};
+
+/*
+ * PWM-1
+ */
+&pwm1 {
+	#pwm-cells = <2>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_pwm1>;
+	status = "okay";
+};
+
+/*
+ * SNVS RTC - Internal
+ */
+&snvs_rtc {
+	status = "disabled";
+};
+
+/*
+ * SNVS Power Off (syscon-poweroff)
+ */
+&snvs_poweroff {
+	status = "okay";
+};
+
+/*
+ * SNVS Power Key
+ */
+&snvs_pwrkey {
+	debounce-delay-ms = <50>;
+	linux,keycode = <KEY_POWER>;
+	status = "okay";
+};
+
+/*
+ * SNVS LPGPR - Low Power General Purpose Register
+ */
+&snvs_lpgpr {
+	status = "okay";
+};
+
+/*
+ * Console UART
+ */
+&uart1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_uart1>;
+	status = "okay";
+};
+
+/*
+ * System Watchdog
+ */
+&wdog1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_wdog>;
+	fsl,ext-reset-output;
+};
+
+/*
+ * USB-1 as OTG
+ */
+&usbotg1 {
+	dr_mode = "otg";
+	status = "disabled";
+};
+
+/*
+ * USB-2 Not used.
+ */
+&usbotg2 {
+	status = "disabled";
+};
+
+/*
+ * SD card
+ *	 - pinctrl groups are defined in imx6ul-imx6ull-var-dart.dtsi (Part of imx6ull-var-dart.dtsi)
+ */
+&usdhc1 {
+	pinctrl-names = "default", "state_100mhz", "state_200mhz";
+	pinctrl-0 = <&pinctrl_usdhc1>;
+	pinctrl-1 = <&pinctrl_usdhc1_100mhz>;
+	pinctrl-2 = <&pinctrl_usdhc1_200mhz>;
+	broken-cd;
+	no-1-8-v;
+	bus-width = <4>;
+	//non-removable;
+	//keep-power-in-suspend;
+	//enable-sdio-wakeup;
+	status = "okay";
+};
+
+&ecspi2 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	fsl,spi-num-chipselects = <1>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_ecspi2 &pinctrl_ecspi2_cs>;
+	cs-gpios = <&gpio2 15 GPIO_ACTIVE_HIGH>;
+	status = "okay";
+
+	// 3.2" Portrait MIP Display
+	mipDisplay: ecspi@0{
+		compatible        = "sharp,ls032b7dd02";
+		reg               = <0>;
+		spi-max-frequency = <2000000>;
+		spi-cs-high;
+		disp-gpios        = <&gpio5 8 GPIO_ACTIVE_HIGH>; // SER_LCD_ON_OFF
+		extcomin-gpios    = <&gpio5 7 GPIO_ACTIVE_HIGH>; // SER_LCD_EXTCOM
+		vdd-supply = <&reg_v5>;
+		status = "disabled";
+	};
+};
+
+&iomux {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_hog>;
+
+	pinctrl_hog: hoggrp {
+		fsl,pins = <
+			MX6ULL_PAD_SNVS_TAMPER7__GPIO5_IO07	0x3031
+			MX6UL_PAD_SNVS_TAMPER8__GPIO5_IO08	0x3031
+			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x3031
+		>;
+	};
+
+	pinctrl_ecspi2: ecspi2grp {
+		fsl,pins = <
+			MX6UL_PAD_CSI_DATA00__ECSPI2_SCLK	0x100b1
+			MX6UL_PAD_CSI_DATA02__ECSPI2_MOSI	0x100b1
+			MX6UL_PAD_CSI_DATA03__ECSPI2_MISO	0x100b1
+		>;
+	};
+
+	pinctrl_ecspi2_cs: ecspi2csgrp {
+		fsl,pins = <
+			MX6UL_PAD_CSI_DATA01__GPIO4_IO22	0x100b1
+		>;
+	};
+
+	pinctrl_uart1: uart1grp {
+		fsl,pins = <
+			MX6UL_PAD_UART1_TX_DATA__UART1_DCE_TX	0x1b0b1
+			MX6UL_PAD_UART1_RX_DATA__UART1_DCE_RX	0x1b0b1
+		>;
+	};
+
+	pinctrl_i2c1: i2c1grp {
+		fsl,pins = <
+			MX6UL_PAD_UART4_TX_DATA__I2C1_SCL	0x4001b8b0
+			MX6UL_PAD_UART4_RX_DATA__I2C1_SDA	0x4001b8b0
+		>;
+	};
+
+	pinctrl_pwm1: pwm1grp {
+		fsl,pins = <
+			MX6UL_PAD_LCD_DATA00__PWM1_OUT		0x110b0
+		>;
+	};
+
+	pinctrl_wdog: wdoggrp {
+		fsl,pins = <
+			MX6UL_PAD_GPIO1_IO08__WDOG1_WDOG_B	0x78b0
+		>;
+	};
+
+	pinctrl_rtc: rtcIrq {
+		fsl,pins = <
+			MX6UL_PAD_SNVS_TAMPER1__GPIO5_IO01	0x1b0b0
+		>;
+	};
+
+	/* Battery Charger IRQ - Active Low Signal */
+	pinctrl_charger_irq: chargerIrq {
+		fsl,pins = <
+			MX6UL_PAD_NAND_CE1_B__GPIO4_IO14	0x1b0b0
+		>;
+	};
+
+	pinctrl_v5_power: v5Power {
+		fsl,pins = <
+			MX6UL_PAD_GPIO1_IO24__GPIO1_IO24	0x1b0b0
+		>;
+	};
+};

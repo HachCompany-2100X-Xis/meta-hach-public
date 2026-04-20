@@ -1,0 +1,78 @@
+/*
+ * Copyright (C) 2024 Variscite Ltd. - https://www.variscite.com
+ * Copyright (C) 2026 Hach Company   - https://www.hach.com
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ *
+ * FOR NOW USE IT AS 6UL CUSTOM BOARD NON WIRELESSS SD CARD DTS
+ */
+
+/dts-v1/;
+
+#include "imx6ull.dtsi"
+
+#include "imx6ull-var-dart.dtsi"
+#include "imx6ul-imx6ull-var-dart-emmc.dtsi"
+
+#include "imx6ull-var-dart-6ulcustomboard.dtsi"
+#include "imx6ul-imx6ull-var-dart-6ulcustomboard-sd-card.dtsi"
+
+// Keep it disabled until we have Rev 1 hardware and Disabled or move above sd-card.dtsi... 
+//#include "hach.dtsi"
+
+/ {
+	model = "Hach DART-6UL with i.MX6ULL, eMMC, SD card & WM8904 codec on Hach products";
+	compatible = "hach,imx6ul-var-dart", "variscite,imx6ul-var-dart", "fsl,imx6ull";
+};
+
+&ecspi2 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	fsl,spi-num-chipselects = <1>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_ecspi2 &pinctrl_ecspi2_cs>;
+	cs-gpios = <&gpio4 22 GPIO_ACTIVE_HIGH>;
+	status = "okay";
+
+	// 3.2" Portrait MIP Display
+	mipDisplay: ecspi@0{
+		compatible        = "sharp,ls032b7dd02";
+		reg               = <0>;
+		spi-max-frequency = <2000000>;
+		spi-cs-high;
+		disp-gpios        = <&gpio5 1 GPIO_ACTIVE_HIGH>;
+		extcomin-gpios    = <&gpio5 8 GPIO_ACTIVE_HIGH>;
+		status = "okay";
+	};
+};
+
+&iomuxc {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_hog>;
+
+    pinctrl_hog: hoggrp {
+        fsl,pins = <
+            MX6UL_PAD_SNVS_TAMPER8__GPIO5_IO08      0x3031  // SER_LCD_EXTCOM
+            MX6UL_PAD_SNVS_TAMPER1__GPIO5_IO01      0x3031  // SER_LCD_ON_OFF
+
+            MX6UL_PAD_SNVS_TAMPER5__GPIO5_IO05      0x3031  // J12.2
+            MX6UL_PAD_SNVS_TAMPER9__GPIO5_IO09      0x3031  // J12.6
+        >;
+    };
+
+	pinctrl_ecspi2: ecspi2grp {
+		fsl,pins = <
+			MX6UL_PAD_CSI_DATA00__ECSPI2_SCLK       0x100b1
+			MX6UL_PAD_CSI_DATA02__ECSPI2_MOSI       0x100b1
+			MX6UL_PAD_CSI_DATA03__ECSPI2_MISO       0x100b1
+		>;
+	};
+
+	pinctrl_ecspi2_cs: ecspi2csgrp {
+		fsl,pins = <
+			MX6UL_PAD_CSI_DATA01__GPIO4_IO22   0x100b1
+		>;
+	};
+};

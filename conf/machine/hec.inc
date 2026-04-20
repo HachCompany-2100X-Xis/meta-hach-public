@@ -63,9 +63,9 @@ DISTRO_FEATURES:remove = " virtualization cellular"
 # file in to respective MACHINE directory under kernel recipe override so that during runtime appropriate DTS will be
 # compiled and installed. ONLY Name is generic but not the content.
 #
-# KERNEL_DEVICETREE = " \
-#     nxp/imx/hach_device.dtb \
-# "
+KERNEL_DEVICETREE = " \
+     nxp/imx/hach_device.dtb \
+"
 
 # Enable TPM support via Variscite's include file
 require conf/machine/include/variscite-tpm.inc

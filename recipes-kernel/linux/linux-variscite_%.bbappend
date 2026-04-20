@@ -14,10 +14,17 @@ DEPENDS += "firmware-imx"
 #SRC_URI = "${KERNEL_SRC};branch=${SRCBRANCH}"
 #SRCREV = "f12bfe6d61b105c95184b7d4015e9969c2a8a622"
 
+BASE_DTSI ?= "hach.dtsi"
+HACH_DTS_FILENAME = "hach_device.dts"
+DTS_KERNEL_SRC_LOCATION ?= "arch/arm/boot/dts/nxp/imx"
+
 SRC_URI:append = " \
     file://defconfig \
     file://power-management.cfg \
     file://sdma-embedded.cfg \
+    \
+    file://${BASE_DTSI} \
+    file://${HACH_DTS_FILENAME} \
 "
 
 KBUILD_DEFCONFIG:imx6ul-var-dart = ""
@@ -61,5 +68,10 @@ do_configure:prepend() {
     fi
 }
 
-#COMPATIBLE_MACHINE = "(mx6-nxp-bsp|mx7-nxp-bsp|mx8-nxp-bsp|mx9-nxp-bsp|${MACHINE})"
+# Install HACH's base DTSI & DTS files to the kernel source tree so they can be used for building the device tree blobs.
+do_configure:append() {
+    cp ${WORKDIR}/${BASE_DTSI}         ${S}/${DTS_KERNEL_SRC_LOCATION}
+    cp ${WORKDIR}/${HACH_DTS_FILENAME} ${S}/${DTS_KERNEL_SRC_LOCATION}
+}
+
 COMPATIBLE_MACHINE = ".*" 
