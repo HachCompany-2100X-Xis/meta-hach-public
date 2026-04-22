@@ -104,6 +104,14 @@
 		status = "disabled";
 	};
 	/delete-node/ sound;
+
+	/*
+	 * Disable PXP (2D pixel pipeline) - not needed since we're not using the parallel display interface at all
+	 * TODO: move it to the NPD level...
+	 */
+	pxp_v4l2 {
+		status = "disabled";
+	};
 }
 
 /*
@@ -151,9 +159,6 @@
  * TODO: move it to the NPD level...
  */
 &pxp {
-	status = "disabled";
-};
-&pxp_v4l2 {
 	status = "disabled";
 };
 &lcdif {
