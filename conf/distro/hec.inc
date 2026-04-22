@@ -84,6 +84,9 @@ TOOLCHAIN_HOST_TASK:append = " \
     nativesdk-clang-tidy \
     \
     nativesdk-magic_enum-dev \
+    \
+    nativesdk-python3 \
+    nativesdk-python3-openpyxl \
 "
 
 # Bitbake command line variables to allow CI to control the build parameters.
