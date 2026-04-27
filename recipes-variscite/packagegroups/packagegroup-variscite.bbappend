@@ -50,3 +50,8 @@ RDEPENDS:${PN}-devel:remove = " \
 RDEPENDS:${PN}-devel:remove:imxdrm = " \
     libdrm-tests \
 "
+
+# No need for WWW variant, Just simple swupdate.
+RDEPENDS:${PN}-swupdate:remove = "\
+    swupdate-www \
+"
