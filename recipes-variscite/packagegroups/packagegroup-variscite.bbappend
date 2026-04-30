@@ -55,3 +55,8 @@ RDEPENDS:${PN}-devel:remove:imxdrm = " \
 RDEPENDS:${PN}-swupdate:remove = "\
     swupdate-www \
 "
+RDEPENDS:${PN}-swupdate:append = "\
+    swupdate-client \
+    swupdate-progress \
+    swupdate-ipc \
+"
