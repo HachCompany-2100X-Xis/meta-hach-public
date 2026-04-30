@@ -64,6 +64,8 @@ TOOLCHAIN_TARGET_TASK:append = " \
     googletest-staticdev \
     qrencode-dev \
     magic_enum-dev \
+    swupdate-dev \
+    etl-dev \
 "
 
 # Include build-time dependencies for Hach software in the SDK
