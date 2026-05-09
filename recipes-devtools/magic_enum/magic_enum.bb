@@ -6,7 +6,7 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=7e7717cf723eb72f57e80fdb651cb318"
 
 PN = "magic_enum"
 SRC_URI = "git://github.com/HachCompany-Common/magic_enum.git;branch=master;protocol=https"
-SRCREV = "7d87efb4a3dddbbe8caa9ca14eff05ede1102ab8"
+SRCREV = "1384769c66bd16ec9bb1353f45fe8ec8ccc12dbd"
 
 inherit gitsha pkgconfig cmake
 DEPENDS += "cmake"
