@@ -262,6 +262,25 @@
 
 		status = "enabled";
 	};
+
+	// TI TUSB320 USB Type-C CC Logic Controller
+	// UFP (sink) mode — TUSB320_PORT pin tied low on board
+	// Kernel driver: drivers/extcon/extcon-usbc-tusb320.c
+	//
+	// TODO [HW-VALIDATION]: Verify TUSB320 probes at I2C2 addr 0x60
+	// TODO [HW-VALIDATION]: Confirm IRQ fires on USB-C cable insert/remove
+	// TODO [HW-VALIDATION]: Check extcon state: cat /sys/class/extcon/tusb320.*/state
+	tusb320: tusb320@60 {
+		compatible = "ti,tusb320";
+		reg = <0x60>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_tusb320_irq>;
+		interrupt-parent = <&gpio4>;
+		interrupts = <20 IRQ_TYPE_EDGE_FALLING>;
+
+		status = "okay";
+	};
 };
 
 /*
@@ -439,6 +458,13 @@
 	pinctrl_charger_irq: chargerIrq {
 		fsl,pins = <
 			MX6UL_PAD_NAND_CE1_B__GPIO4_IO14	0x1b0b0
+		>;
+	};
+
+	/* TUSB320 USB-C CC Logic IRQ - Active Low Signal */
+	pinctrl_tusb320_irq: tusb320Irq {
+		fsl,pins = <
+			MX6UL_PAD_CSI_HSYNC__GPIO4_IO20	0x1b0b0
 		>;
 	};
 
