@@ -430,9 +430,17 @@
  *	- IN2: BAT_ADC
  */
 &adc1 {
-	vref-supply = <&reg_module_3v3_avdd>;
 	pinctrl-names = "default";
 	pinctrl-0 = <&pinctrl_adc1>;
+	vref-supply = <&reg_module_3v3_avdd>;
+	
+	/*
+	 * Require vf610_adc.c, Line:527 (vf610_adc_iio_channels[]) change
+	 * to 2 channels for Hach products since we only use IN0 and IN2.
+	 */
+	// num-channels = <2>;
+	num-channels = <3>;  /* highest used channel (2) + 1 */
+
 	status = "okay";
 };
 
@@ -453,11 +461,11 @@
 			MX6UL_PAD_ENET2_TX_EN__GPIO2_IO13	0x10b0
 
 			/* Lid detect */
-			MX6UL_PAD_LCD_ENABLE__GPIO3_IO01	0x3031
+			MX6UL_PAD_LCD_ENABLE__GPIO3_IO01	0x10b0
 
 			/* EN: Lamp, LED */
-			MX6UL_PAD_UART3_CTS_B__GPIO1_IO26	0x3031
-			MX6UL_PAD_UART3_RTS_B__GPIO1_IO27	0x3031
+			MX6UL_PAD_UART3_CTS_B__GPIO1_IO26	0x10b0
+			MX6UL_PAD_UART3_RTS_B__GPIO1_IO27	0x10b0
 
 			/* Charger detect */
 			MX6UL_PAD_CSI_PIXCLK__GPIO4_IO18	0x3031
@@ -469,14 +477,14 @@
 			/* DPOT: U/D, CLK, 0° CS, 90° CS, LEC Current CS */
 			MX6UL_PAD_GPIO1_IO01__GPIO1_IO01	0x3031
 			MX6UL_PAD_GPIO1_IO09__GPIO1_IO09	0x3031
-			MX6UL_PAD_GPIO1_IO03__GPIO1_IO03	0x3031
-			MX6UL_PAD_GPIO1_IO04__GPIO1_IO04	0x3031
-			MX6UL_PAD_UART1_CTS_B__GPIO1_IO18	0x3031
+			MX6UL_PAD_GPIO1_IO03__GPIO1_IO03	0x10b0
+			MX6UL_PAD_GPIO1_IO04__GPIO1_IO04	0x10b0
+			MX6UL_PAD_UART1_CTS_B__GPIO1_IO18	0x10b0
 
 			/* TUSB320 USB-C CC Logic: ID, Port, EN */
-			MX6UL_PAD_CSI_VSYNC__GPIO4_IO19		0x1b0b0
-			MX6UL_PAD_CSI_DATA01__GPIO4_IO22	0x3031
-			MX6UL_PAD_CSI_DATA03__GPIO4_IO24	0x3031
+			MX6UL_PAD_CSI_VSYNC__GPIO4_IO19		0x10b0
+			MX6UL_PAD_CSI_DATA01__GPIO4_IO22	0x10b0
+			MX6UL_PAD_CSI_DATA03__GPIO4_IO24	0x10b0
 		>;
 	};
 
@@ -536,13 +544,13 @@
 
 	pinctrl_v5_power: v5Power {
 		fsl,pins = <
-			MX6UL_PAD_UART3_TX_DATA__GPIO1_IO24	0x1b0b0
+			MX6UL_PAD_UART3_TX_DATA__GPIO1_IO24	0x10b0
 		>;
 	};
 
 	pinctrl_v33_power: v33Power {
 		fsl,pins = <
-			MX6UL_PAD_LCD_CLK__GPIO3_IO00		0x1b0b0
+			MX6UL_PAD_LCD_CLK__GPIO3_IO00		0x10b0
 		>;
 	};
 
@@ -563,8 +571,8 @@
 	/* ADC1: IN0, IN2 */
 	pinctrl_adc1: adc1grp {
 		fsl,pins = <
-			MX6UL_PAD_GPIO1_IO00__GPIO1_IO00        0x3000
-			MX6UL_PAD_GPIO1_IO02__GPIO1_IO02	0x3000
+			MX6UL_PAD_GPIO1_IO00__GPIO1_IO00        0xb0
+			MX6UL_PAD_GPIO1_IO02__GPIO1_IO02	0xb0
 		>;
 	};
 
@@ -611,7 +619,7 @@
 			/* LCD controls */
 			MX6ULL_PAD_SNVS_TAMPER7__GPIO5_IO07	0x3031
 			MX6ULL_PAD_SNVS_TAMPER8__GPIO5_IO08	0x3031
-			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x3031
+			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x10b0
 		>;
 	};
 

@@ -26,7 +26,7 @@ new file mode 100644
 index 00000000000..7a9642edac3
 --- /dev/null
 +++ b/arch/arm/dts/imx6ull-hach.dts
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,17 @@
 +/*
 + * Copyright (C) 2016-2024 Variscite Ltd. - https://www.variscite.com
 + * Copyright (C) 2026 Hach Company - https://www.hach.com
@@ -38,15 +38,6 @@ index 00000000000..7a9642edac3
 +
 +/dts-v1/;
 +
-+// #include "imx6ull.dtsi"
-+
-+// #include "imx6ull-var-dart.dtsi"
-+// #include "imx6ul-imx6ull-var-dart-emmc.dtsi"
-+
-+// #include "imx6ull-var-dart-6ulcustomboard.dtsi"
-+// #include "imx6ul-imx6ull-var-dart-6ulcustomboard-sd-card.dtsi"
-+
-+// For now keep it disabled until we get Rev 1 hardware.
 +#include "imx6ull-hach.dtsi"
 +
 +/ {
@@ -272,7 +263,7 @@ index 00000000000..097682cc123
 + * Defined at imx6ul-imx6ull-var-dart.dtsi
 + */
 +&i2c2 {
-+	clock-frequency = <100000>;
++	clock-frequency = <400000>;
 +	status = "okay";
 +};
 +
@@ -424,21 +415,21 @@ index 00000000000..097682cc123
 +	pinctrl_hog_snvs: hoggrp_snvs {
 +		fsl,pins = <
 +			/* CHARGER_DSEL - Active low */
-+			MX6ULL_PAD_SNVS_TAMPER3__GPIO5_IO03	0x1b0b0
++			MX6ULL_PAD_SNVS_TAMPER3__GPIO5_IO03	0x10b0
 +
 +			/* Power On/Off */
-+			MX6ULL_PAD_SNVS_TAMPER5__GPIO5_IO05	0x1b0b0
++			MX6ULL_PAD_SNVS_TAMPER5__GPIO5_IO05	0x10b0
 +
 +			/* LCD controls */
 +			MX6ULL_PAD_SNVS_TAMPER7__GPIO5_IO07	0x3031
 +			MX6ULL_PAD_SNVS_TAMPER8__GPIO5_IO08	0x3031
-+			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x3031
++			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x10b0
 +		>;
 +	};
 +
 +	pinctrl_rtc: rtcIrq {
 +		fsl,pins = <
-+			MX6UL_PAD_SNVS_TAMPER1__GPIO5_IO01	0x1b0b0
++			MX6UL_PAD_SNVS_TAMPER1__GPIO5_IO01	0x10b0
 +		>;
 +	};
 +};
@@ -456,11 +447,11 @@ index 00000000000..097682cc123
 +	pinctrl_hog: hoggrp {
 +		fsl,pins = <
 +			/* Lid detect */
-+			MX6UL_PAD_LCD_ENABLE__GPIO3_IO01	0x3031
++			MX6UL_PAD_LCD_ENABLE__GPIO3_IO01	0x10b0
 +
 +			/* EN: Lamp, LED */
-+			MX6UL_PAD_UART3_CTS_B__GPIO1_IO26	0x3031
-+			MX6UL_PAD_UART3_RTS_B__GPIO1_IO27	0x3031
++			MX6UL_PAD_UART3_CTS_B__GPIO1_IO26	0x10b0
++			MX6UL_PAD_UART3_RTS_B__GPIO1_IO27	0x10b0
 +
 +			/* Charger detect */
 +			MX6UL_PAD_CSI_PIXCLK__GPIO4_IO18	0x3031
@@ -488,8 +479,8 @@ index 00000000000..097682cc123
 +
 +	pinctrl_uart1: uart1grp {
 +		fsl,pins = <
-+			MX6UL_PAD_UART1_TX_DATA__UART1_DCE_TX   0x1b0b1
-+			MX6UL_PAD_UART1_RX_DATA__UART1_DCE_RX   0x1b0b1
++			MX6UL_PAD_UART1_TX_DATA__UART1_DCE_TX	0x1b0b1
++			MX6UL_PAD_UART1_RX_DATA__UART1_DCE_RX	0x1b0b1
 +		>;
 +	};
 +
@@ -518,21 +509,21 @@ index 00000000000..097682cc123
 +
 +	pinctrl_v5_power: v5Power {
 +		fsl,pins = <
-+			MX6UL_PAD_UART3_TX_DATA__GPIO1_IO24	0x1b0b0
++			MX6UL_PAD_UART3_TX_DATA__GPIO1_IO24	0x10b0
 +		>;
 +	};
 +
 +	pinctrl_v33_power: v33Power {
 +		fsl,pins = <
-+			MX6UL_PAD_LCD_CLK__GPIO3_IO00		0x1b0b0
++			MX6UL_PAD_LCD_CLK__GPIO3_IO00		0x10b0
 +		>;
 +	};
 +
 +	pinctrl_ads122c04: ads122c04grp {
 +		fsl,pins = <
 +			/* ADC Reset & Data ready IRQ */
-+			MX6UL_PAD_JTAG_MOD__GPIO1_IO10		0x1b0b0
-+			MX6UL_PAD_GPIO1_IO05__GPIO1_IO05	0x1b0b0
++			MX6UL_PAD_JTAG_MOD__GPIO1_IO10		0x10b0
++			MX6UL_PAD_GPIO1_IO05__GPIO1_IO05	0x10b0
 +		>;
 +	};
 +
@@ -541,16 +532,16 @@ index 00000000000..097682cc123
 +			/* DPOT: U/D, CLK, 0° CS, 90° CS, LEC Current CS */
 +			MX6UL_PAD_GPIO1_IO01__GPIO1_IO01	0x3031
 +			MX6UL_PAD_GPIO1_IO09__GPIO1_IO09	0x3031
-+			MX6UL_PAD_GPIO1_IO03__GPIO1_IO03	0x3031
-+			MX6UL_PAD_GPIO1_IO04__GPIO1_IO04	0x3031
-+			MX6UL_PAD_UART1_CTS_B__GPIO1_IO18	0x3031
++			MX6UL_PAD_GPIO1_IO03__GPIO1_IO03	0x10b0
++			MX6UL_PAD_GPIO1_IO04__GPIO1_IO04	0x10b0
++			MX6UL_PAD_UART1_CTS_B__GPIO1_IO18	0x10b0
 +		>;
 +	};
 +
 +	/* Battery Charger IRQ - Active Low Signal */
 +	pinctrl_charger_irq: chargerIrq {
 +		fsl,pins = <
-+			MX6UL_PAD_NAND_CE1_B__GPIO4_IO14	0x1b0b0
++			MX6UL_PAD_NAND_CE1_B__GPIO4_IO14	0x10b0
 +		>;
 +	};
 +
@@ -569,9 +560,9 @@ index 00000000000..097682cc123
 +			- EN:	Active High signal
 +		*/
 +		fsl,pins = <
-+			MX6UL_PAD_CSI_VSYNC__GPIO4_IO19		0x1b0b0
-+			MX6UL_PAD_CSI_DATA01__GPIO4_IO22	0x3031
-+			MX6UL_PAD_CSI_DATA03__GPIO4_IO24	0x3031
++			MX6UL_PAD_CSI_VSYNC__GPIO4_IO19		0x10b0
++			MX6UL_PAD_CSI_DATA01__GPIO4_IO22	0x10b0
++			MX6UL_PAD_CSI_DATA03__GPIO4_IO24	0x10b0
 +		>;
 +	};
 +
@@ -611,14 +602,14 @@ index 00000000000..097682cc123
 +	pinctrl_matrix_keypad: matrixKeypad {
 +		fsl,pins = <
 +			/* Column lines as outputs - Active low signals */
-+			MX6UL_PAD_ENET2_RX_DATA0__GPIO2_IO08	0x3031
-+			MX6UL_PAD_ENET2_RX_DATA1__GPIO2_IO09	0x3031
-+			MX6UL_PAD_ENET2_RX_EN__GPIO2_IO10	0x3031
++			MX6UL_PAD_ENET2_RX_DATA0__GPIO2_IO08	0x10b0
++			MX6UL_PAD_ENET2_RX_DATA1__GPIO2_IO09	0x10b0
++			MX6UL_PAD_ENET2_RX_EN__GPIO2_IO10	0x10b0
 +
 +			/* Row lines as inputs, active high signals */
-+			MX6UL_PAD_ENET2_TX_DATA0__GPIO2_IO11	0x3031
-+			MX6UL_PAD_ENET2_TX_DATA1__GPIO2_IO12	0x3031
-+			MX6UL_PAD_ENET2_TX_EN__GPIO2_IO13	0x3031
++			MX6UL_PAD_ENET2_TX_DATA0__GPIO2_IO11	0x10b0
++			MX6UL_PAD_ENET2_TX_DATA1__GPIO2_IO12	0x10b0
++			MX6UL_PAD_ENET2_TX_EN__GPIO2_IO13	0x10b0
 +		>;
 +	};
 +};
