@@ -23,10 +23,10 @@ index f75f7800ec1..7e61351cfa5 100644
  	imx6q-apalis-eval.dtb \
 diff --git a/arch/arm/dts/imx6ull-hach.dts b/arch/arm/dts/imx6ull-hach.dts
 new file mode 100644
-index 00000000000..0a300d29f34
+index 00000000000..7a9642edac3
 --- /dev/null
 +++ b/arch/arm/dts/imx6ull-hach.dts
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,17 @@
 +/*
 + * Copyright (C) 2016-2024 Variscite Ltd. - https://www.variscite.com
 + * Copyright (C) 2026 Hach Company - https://www.hach.com
@@ -38,16 +38,7 @@ index 00000000000..0a300d29f34
 +
 +/dts-v1/;
 +
-+#include "imx6ull.dtsi"
-+
-+#include "imx6ull-var-dart.dtsi"
-+#include "imx6ul-imx6ull-var-dart-emmc.dtsi"
-+
-+#include "imx6ull-var-dart-6ulcustomboard.dtsi"
-+#include "imx6ul-imx6ull-var-dart-6ulcustomboard-sd-card.dtsi"
-+
-+// For now keep it disabled until we get Rev 1 hardware.
-+//#include "imx6ull-hach.dtsi"
++#include "imx6ull-hach.dtsi"
 +
 +/ {
 +	model = "Hach devices based on Variscite DART-6UL with i.MX6ULL, eMMC, SD card & WM8904";
@@ -55,10 +46,10 @@ index 00000000000..0a300d29f34
 +};
 diff --git a/arch/arm/dts/imx6ull-hach.dtsi b/arch/arm/dts/imx6ull-hach.dtsi
 new file mode 100644
-index 00000000000..f15400f04d9
+index 00000000000..097682cc123
 --- /dev/null
 +++ b/arch/arm/dts/imx6ull-hach.dtsi
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,563 @@
 +/*
 + * Copyright (C) 2016-2024 Variscite Ltd. - https://www.variscite.com
 + * Copyright (C) 2026 Hach Company - https://www.hach.com
@@ -108,6 +99,65 @@ index 00000000000..f15400f04d9
 +				regulator-off-in-suspend;
 +			};
 +		};
++
++		reg_v33: regulator-v33 {
++			compatible = "regulator-fixed";
++			regulator-name = "V33";
++			regulator-min-microvolt = <3300000>;
++			regulator-max-microvolt = <3300000>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&pinctrl_v33_power>;
++			gpio = <&gpio3 0 GPIO_ACTIVE_HIGH>;
++			enable-active-high;
++			regulator-always-on;
++			regulator-boot-on;
++			regulator-state-mem {
++				regulator-off-in-suspend;
++			};
++		};
++	};
++
++	// Gpio based matrix Keyboard
++	matrix_keypad: matrix-keypad@0 {
++		compatible = "gpio-matrix-keypad";
++
++		col-gpios = <
++			&gpio2  8 GPIO_ACTIVE_LOW
++			&gpio2  9 GPIO_ACTIVE_LOW
++			&gpio2 10 GPIO_ACTIVE_LOW
++		>;
++		row-gpios = <
++			&gpio2 11 GPIO_ACTIVE_HIGH
++			&gpio2 12 GPIO_ACTIVE_HIGH
++			&gpio2 13 GPIO_ACTIVE_HIGH
++		>;
++
++		//            COL_1           COL_2               COL_3
++		// --------------||--------------||------------------||------------
++		//       ||      ||              ||                  ||
++		// ROW_1 ------ HOME ---------- Left  ---------- <Not Assigned> ---
++		//       ||      ||              ||                  ||
++		// ROW_2 ------- UP  ---------- ENTER ------------- DOWN ----------
++		//       ||      ||              ||                  ||
++		// ROW_3 ------ BACK ---------- RIGHT ------------- END -----------
++		//       ||      ||              ||                  ||
++		// --------------||--------------||--------------------------------
++		//
++		// key assignment MACRO definition - MATRIX_KEY(row, col, code)
++		linux,keymap =  <
++			MATRIX_KEY(0,   0,  KEY_HOME)
++			MATRIX_KEY(0,   1,  KEY_LEFT)
++			MATRIX_KEY(1,   0,  KEY_UP)
++			MATRIX_KEY(1,   1,  KEY_ENTER)
++			MATRIX_KEY(1,   2,  KEY_DOWN)
++			MATRIX_KEY(2,   0,  KEY_BACKSPACE)
++			MATRIX_KEY(2,   1,  KEY_RIGHT)
++			MATRIX_KEY(2,   2,  KEY_END)
++		>;
++
++		// Debounce time and column scan time can be adjusted based on our need.
++		debounce-delay-ms = <10>;
++		col-scan-delay-us = <100>;
 +	};
 +
 +	/*
@@ -125,24 +175,17 @@ index 00000000000..f15400f04d9
 +	};
 +};
 +
-+/* Remove pinctrl_hog_2 (BT & WLAN Enable) lines */
-+&iomuxc_snvs {
-+    /delete-property/ pinctrl-names;
-+    /delete-property/ pinctrl-0;
-+    /delete-node/ hoggrp-2;
-+};
-+
 +/*
 + * Disable Audio Codec from I2C2 and SAI2
 + */
-+&i2c2 {
-+	status = "okay";
-+	codec {
-+		status = "disabled";
-+	};
++&codec {
++	status = "disabled";
 +};
 +&sai2 {
 +	status = "disabled";
++};
++&iomuxc {
++	/delete-node/ pinctrl_sai2;
 +};
 +
 +/*
@@ -194,7 +237,7 @@ index 00000000000..f15400f04d9
 + * I2C-1
 + */
 +&i2c1 {
-+	clock-frequency = <100000>;
++	clock-frequency = <400000>;
 +	pinctrl-names = "default";
 +	pinctrl-0 = <&pinctrl_i2c1>;
 +	status = "okay";
@@ -212,7 +255,7 @@ index 00000000000..f15400f04d9
 +
 +		wakeup-source;
 +
-+		status = "disabled";
++		status = "okay";
 +	};
 +};
 +
@@ -220,7 +263,7 @@ index 00000000000..f15400f04d9
 + * Defined at imx6ul-imx6ull-var-dart.dtsi
 + */
 +&i2c2 {
-+	clock-frequency = <100000>;
++	clock-frequency = <400000>;
 +	status = "okay";
 +};
 +
@@ -235,10 +278,44 @@ index 00000000000..f15400f04d9
 +};
 +
 +/*
++ * PWM-2 - Not used, Using this line as GPIO for now.
++ * 	   We can enable it later if we need another PWM output in the future.
++ */
++&pwm2 {
++	//#pwm-cells = <2>;
++	//pinctrl-names = "default";
++	//pinctrl-0 = <&pinctrl_pwm2>;
++	status = "disabled";
++};
++
++/*
 + * SNVS RTC - Internal
 + */
 +&snvs_rtc {
 +	status = "disabled";
++};
++
++/*
++ * SNVS Power Off (syscon-poweroff)
++ */
++&snvs_poweroff {
++	status = "okay";
++};
++
++/*
++ * SNVS Power Key
++ */
++&snvs_pwrkey {
++	// debounce-delay-ms = <50>;
++	// linux,keycode = <KEY_POWER>;
++	status = "okay";
++};
++
++/*
++ * SNVS LPGPR - Low Power General Purpose Register
++ */
++&snvs_lpgpr {
++	status = "okay";
 +};
 +
 +/*
@@ -254,9 +331,7 @@ index 00000000000..f15400f04d9
 + * System Watchdog
 + */
 +&wdog1 {
-+	pinctrl-names = "default";
-+	pinctrl-0 = <&pinctrl_wdog>;
-+	fsl,ext-reset-output;
++	/* External reset output removed — GPIO1_IO08 is Audio PWM (J2.25) */
 +};
 +
 +/*
@@ -286,8 +361,8 @@ index 00000000000..f15400f04d9
 +	no-1-8-v;
 +	bus-width = <4>;
 +	//non-removable;
-+	//keep-power-in-suspend;
-+	//enable-sdio-wakeup;
++	keep-power-in-suspend;
++	enable-sdio-wakeup;
 +	status = "okay";
 +};
 +
@@ -306,28 +381,80 @@ index 00000000000..f15400f04d9
 +		reg               = <0>;
 +		spi-max-frequency = <2000000>;
 +		spi-cs-high;
-+		disp-gpios        = <&gpio5 8 GPIO_ACTIVE_HIGH>; // SER_LCD_ON_OFF
-+		extcomin-gpios    = <&gpio5 7 GPIO_ACTIVE_HIGH>; // SER_LCD_EXTCOM
++		disp-gpios        = <&gpio5 8 GPIO_ACTIVE_HIGH>;
++		extcomin-gpios    = <&gpio5 7 GPIO_ACTIVE_HIGH>;
 +		vdd-supply = <&reg_v5>;
 +		status = "disabled";
 +	};
 +};
 +
-+&iomuxc {
++/*
++ * GPIO pinmux for Hach products
++ * NOTE: These pins will retains the GPIO state when in sleep mode.
++ *  - pinctrl_hog_snvs_hach: SNVS GPIOs for LCD control and Charger OTG EN
++ *  - pinctrl_rtc: RTC IRQ pinmux
++ *  - pinctrl_wifi: Removed for Hach products since WiFi is not supported
++ *
++ *  - PIN_0: Ethernet 1 PHY Reset (Reserved by Veriscite)
++ *  - PIN_1: RTC IRQ
++ *  - PIN_2: RESERVED (Reserved by Veriscite)
++ *  - PIN_3: CHARGER_DSEL
++ *  - PIN_4: BT_ENABLED (Reserved by Veriscite)
++ *  - PIN_5: POWER_ON_OFF
++ *  - PIN_6: WLAN_ENABLED (Reserved by Veriscite)
++ *  - PIN_7: Display EXTCOMM
++ *  - PIN_8: Display On/Off
++ *  - PIN_9: Display BLKT On/Off
++ */
++&iomuxc_snvs {
 +	pinctrl-names = "default";
-+	pinctrl-0 = <&pinctrl_hog>;
++	pinctrl-0 = <&pinctrl_hog_snvs>;
 +
-+	pinctrl_hog: hoggrp {
++	/delete-node/ pinctrl_hog_2;
++
++	pinctrl_hog_snvs: hoggrp_snvs {
 +		fsl,pins = <
++			/* CHARGER_DSEL - Active low */
++			MX6ULL_PAD_SNVS_TAMPER3__GPIO5_IO03	0x10b0
++
++			/* Power On/Off */
++			MX6ULL_PAD_SNVS_TAMPER5__GPIO5_IO05	0x10b0
++
++			/* LCD controls */
 +			MX6ULL_PAD_SNVS_TAMPER7__GPIO5_IO07	0x3031
-+			MX6UL_PAD_SNVS_TAMPER8__GPIO5_IO08	0x3031
-+			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x3031
++			MX6ULL_PAD_SNVS_TAMPER8__GPIO5_IO08	0x3031
++			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x10b0
 +		>;
 +	};
 +
-+	pinctrl_v5_power: v5Power {
++	pinctrl_rtc: rtcIrq {
 +		fsl,pins = <
-+			MX6UL_PAD_UART3_TX_DATA__GPIO1_IO24	0x1b0b0
++			MX6UL_PAD_SNVS_TAMPER1__GPIO5_IO01	0x10b0
++		>;
++	};
++};
++
++&iomuxc {
++	pinctrl-names = "default";
++	pinctrl-0 = <
++		&pinctrl_hog
++		&pinctrl_ads122c04
++		&pinctrl_ad5113_dpot
++		&pinctrl_tusb320_control
++		&pinctrl_matrix_keypad
++	>;
++
++	pinctrl_hog: hoggrp {
++		fsl,pins = <
++			/* Lid detect */
++			MX6UL_PAD_LCD_ENABLE__GPIO3_IO01	0x10b0
++
++			/* EN: Lamp, LED */
++			MX6UL_PAD_UART3_CTS_B__GPIO1_IO26	0x10b0
++			MX6UL_PAD_UART3_RTS_B__GPIO1_IO27	0x10b0
++
++			/* Charger detect */
++			MX6UL_PAD_CSI_PIXCLK__GPIO4_IO18	0x3031
 +		>;
 +	};
 +
@@ -335,20 +462,25 @@ index 00000000000..f15400f04d9
 +		fsl,pins = <
 +			MX6UL_PAD_CSI_DATA00__ECSPI2_SCLK	0x100b1
 +			MX6UL_PAD_CSI_DATA02__ECSPI2_MOSI	0x100b1
-+			MX6UL_PAD_CSI_DATA03__ECSPI2_MISO	0x100b1
++
++			/* 
++			 * For our display we do not need this line
++			 *	- CONFLIT with TUSB320 USB-C CC Logic's EN pin
++			 */
++			/*MX6UL_PAD_CSI_DATA03__ECSPI2_MISO	0x100b1 */
 +		>;
 +	};
 +
 +	pinctrl_ecspi2_cs: ecspi2csgrp {
 +		fsl,pins = <
-+			MX6UL_PAD_CSI_DATA01__GPIO4_IO22	0x100b1
++			MX6UL_PAD_ENET2_RX_ER__GPIO2_IO15	0x100b1
 +		>;
 +	};
 +
 +	pinctrl_uart1: uart1grp {
 +		fsl,pins = <
-+			MX6UL_PAD_UART1_TX_DATA__UART1_DCE_TX   0x1b0b1
-+			MX6UL_PAD_UART1_RX_DATA__UART1_DCE_RX   0x1b0b1
++			MX6UL_PAD_UART1_TX_DATA__UART1_DCE_TX	0x1b0b1
++			MX6UL_PAD_UART1_RX_DATA__UART1_DCE_RX	0x1b0b1
 +		>;
 +	};
 +
@@ -361,13 +493,76 @@ index 00000000000..f15400f04d9
 +
 +	pinctrl_pwm1: pwm1grp {
 +		fsl,pins = <
-+			MX6UL_PAD_LCD_DATA00__PWM1_OUT		0x110b0
++			MX6UL_PAD_GPIO1_IO08__PWM1_OUT		0x110b0
 +		>;
 +	};
 +
-+	pinctrl_wdog: wdoggrp {
++	/*
++	pinctrl_pwm2: pwm2grp {
 +		fsl,pins = <
-+			MX6UL_PAD_GPIO1_IO08__WDOG1_WDOG_B	0x78b0
++			MX6UL_PAD_GPIO1_IO09__PWM2_OUT		0x110b0
++		>;
++	};
++	*/
++
++	/* pinctrl_wdog removed — GPIO1_IO08 is Audio PWM on R2503 */
++
++	pinctrl_v5_power: v5Power {
++		fsl,pins = <
++			MX6UL_PAD_UART3_TX_DATA__GPIO1_IO24	0x10b0
++		>;
++	};
++
++	pinctrl_v33_power: v33Power {
++		fsl,pins = <
++			MX6UL_PAD_LCD_CLK__GPIO3_IO00		0x10b0
++		>;
++	};
++
++	pinctrl_ads122c04: ads122c04grp {
++		fsl,pins = <
++			/* ADC Reset & Data ready IRQ */
++			MX6UL_PAD_JTAG_MOD__GPIO1_IO10		0x10b0
++			MX6UL_PAD_GPIO1_IO05__GPIO1_IO05	0x10b0
++		>;
++	};
++
++	pinctrl_ad5113_dpot: ad5113grp {
++		fsl,pins = <
++			/* DPOT: U/D, CLK, 0° CS, 90° CS, LEC Current CS */
++			MX6UL_PAD_GPIO1_IO01__GPIO1_IO01	0x3031
++			MX6UL_PAD_GPIO1_IO09__GPIO1_IO09	0x3031
++			MX6UL_PAD_GPIO1_IO03__GPIO1_IO03	0x10b0
++			MX6UL_PAD_GPIO1_IO04__GPIO1_IO04	0x10b0
++			MX6UL_PAD_UART1_CTS_B__GPIO1_IO18	0x10b0
++		>;
++	};
++
++	/* Battery Charger IRQ - Active Low Signal */
++	pinctrl_charger_irq: chargerIrq {
++		fsl,pins = <
++			MX6UL_PAD_NAND_CE1_B__GPIO4_IO14	0x10b0
++		>;
++	};
++
++	/* TUSB320 USB-C CC Logic IRQ - Active Low Signal */
++	pinctrl_tusb320_irq: tusb320Irq {
++		fsl,pins = <
++			MX6UL_PAD_CSI_HSYNC__GPIO4_IO20		0x1b0b0
++		>;
++	};
++
++	/* TUSBU320: USB-C CC Logic Controls */
++	pinctrl_tusb320_control: tusb320ctrl {
++		/*
++			- ID:	Active Low signal
++			- Port: Active High signal
++			- EN:	Active High signal
++		*/
++		fsl,pins = <
++			MX6UL_PAD_CSI_VSYNC__GPIO4_IO19		0x10b0
++			MX6UL_PAD_CSI_DATA01__GPIO4_IO22	0x10b0
++			MX6UL_PAD_CSI_DATA03__GPIO4_IO24	0x10b0
 +		>;
 +	};
 +
@@ -404,9 +599,17 @@ index 00000000000..f15400f04d9
 +		>;
 +	};
 +
-+	pinctrl_rtc: rtcIrq {
++	pinctrl_matrix_keypad: matrixKeypad {
 +		fsl,pins = <
-+			MX6UL_PAD_SNVS_TAMPER1__GPIO5_IO01	0x1b0b0
++			/* Column lines as outputs - Active low signals */
++			MX6UL_PAD_ENET2_RX_DATA0__GPIO2_IO08	0x10b0
++			MX6UL_PAD_ENET2_RX_DATA1__GPIO2_IO09	0x10b0
++			MX6UL_PAD_ENET2_RX_EN__GPIO2_IO10	0x10b0
++
++			/* Row lines as inputs, active high signals */
++			MX6UL_PAD_ENET2_TX_DATA0__GPIO2_IO11	0x10b0
++			MX6UL_PAD_ENET2_TX_DATA1__GPIO2_IO12	0x10b0
++			MX6UL_PAD_ENET2_TX_EN__GPIO2_IO13	0x10b0
 +		>;
 +	};
 +};
@@ -446,7 +649,7 @@ index 914c372126a..faebc81e31a 100644
 +CONFIG_RTC_PCF2131=y
 +CONFIG_RTC_EMULATION=y
 diff --git a/include/configs/imx6ul_var_dart.h b/include/configs/imx6ul_var_dart.h
-index 2c8def77a7b..eb73979e3ee 100644
+index 2c8def77a7b..122234dc6ff 100644
 --- a/include/configs/imx6ul_var_dart.h
 +++ b/include/configs/imx6ul_var_dart.h
 @@ -120,8 +120,8 @@
