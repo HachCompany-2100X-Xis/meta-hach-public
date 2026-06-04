@@ -4,13 +4,23 @@ Streams 1024-byte packets (seq + 0xA5 payload + CRC32) at maximum rate for \
 immunity (data integrity under RF injection) and emissions (max USB bus activity) tests."
 LICENSE = "CLOSED"
 
-SRC_URI = "file://em_stream_server.py"
+inherit systemd
+
+SRC_URI = "file://em_stream_server.py \
+           file://em-stream-server.service"
 
 S = "${WORKDIR}"
+
+SYSTEMD_SERVICE:${PN} = "em-stream-server.service"
+SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
 do_install() {
     install -d ${D}/opt/hach/scripts
     install -m 0755 ${WORKDIR}/em_stream_server.py ${D}/opt/hach/scripts/em_stream_server.py
+
+    install -d ${D}${systemd_system_unitdir}
+    install -m 0644 ${WORKDIR}/em-stream-server.service ${D}${systemd_system_unitdir}/em-stream-server.service
 }
 
-FILES:${PN} = "/opt/hach/scripts/em_stream_server.py"
+FILES:${PN} += "/opt/hach/scripts/em_stream_server.py \
+                ${systemd_system_unitdir}/em-stream-server.service"

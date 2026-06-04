@@ -1,0 +1,14 @@
+[Unit]
+Description=EMC stream test server (TCP port 9900)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/hach/scripts/em_stream_server.py
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
