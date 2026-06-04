@@ -1,0 +1,14 @@
+[Unit]
+Description=Configure USB NCM static IP (usb0 = 192.168.7.2/24)
+# Wait for usb0 to appear — it is created by mtp-setup.sh via configfs
+After=mtp-setup.service
+Requires=mtp-setup.service
+
+[Service]
+Type=oneshot
+ExecStart=/sbin/ip addr add 192.168.7.2/24 dev usb0
+ExecStart=/sbin/ip link set usb0 up
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
