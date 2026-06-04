@@ -1,0 +1,13 @@
+[Unit]
+Description=USB MTP responder
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStartPre=/opt/hach/bin/mtp-setup.sh
+ExecStart=/usr/bin/umtprd
+ExecStartPost=sleep 1
+ExecStartPost=bash -c "ls /sys/class/udc/ > /tmp/cfg/usb_gadget/g1/UDC"
+
+[Install]
+WantedBy=multi-user.target

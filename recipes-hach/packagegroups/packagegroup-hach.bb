@@ -29,6 +29,7 @@ HACH_PKGS = " \
     udev-extraconf \
     vim \
     systemd-analyze \
+    umtp \
     ${FB_PKGS} \
     ${MFG_PKGS} \
 "
