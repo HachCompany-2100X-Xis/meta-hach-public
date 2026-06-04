@@ -1,8 +1,8 @@
 [Unit]
 Description=Configure USB NCM static IP (usb0 = 192.168.7.2/24)
-# Wait for usb0 to appear — it is created by mtp-setup.sh via configfs
-After=mtp-setup.service
-Requires=mtp-setup.service
+# Wait for umtprd to configure USB gadget (which creates usb0)
+After=umtprd.service
+Requires=umtprd.service
 
 [Service]
 Type=oneshot
