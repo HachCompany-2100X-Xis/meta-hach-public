@@ -30,6 +30,8 @@ HACH_PKGS = " \
     vim \
     systemd-analyze \
     umtp \
+    usb-ncm-ip \
+    em-test-scripts \
     ${FB_PKGS} \
     ${MFG_PKGS} \
 "
