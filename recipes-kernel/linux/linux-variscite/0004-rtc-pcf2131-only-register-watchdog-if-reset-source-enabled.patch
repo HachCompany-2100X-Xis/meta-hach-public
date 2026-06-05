@@ -15,7 +15,7 @@ index 94d7ce17a395..ffd1c988fcbf 100644
 -	if (ret) {
 -		dev_err(dev, "%s: watchdog config (wd_ctl) failed\n", __func__);
 -		return ret;
-+	if (device_property_read_bool(dev, "reset-source")) {
++	if (device_property_read_bool(dev, "enable-watchdog")) {
 +		ret = regmap_update_bits(pcf2131->regmap, PCF2131_REG_WD_CTL,
 +					 PCF2131_BIT_WD_CTL_CD |
 +					 PCF2131_BIT_WD_CTL_TF1 |
@@ -36,7 +36,7 @@ index 94d7ce17a395..ffd1c988fcbf 100644
 -	ret = devm_watchdog_register_device(dev, &pcf2131->wdd);
 -	if (ret)
 -		return ret;
-+	if (device_property_read_bool(dev, "reset-source")) {
++	if (device_property_read_bool(dev, "enable-watchdog")) {
 +		ret = devm_watchdog_register_device(dev, &pcf2131->wdd);
 +		if (ret)
 +			return ret;
