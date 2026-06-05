@@ -207,6 +207,11 @@
 
 		wakeup-source;
 
+		/*
+		 * Enable propery below if the watchdog functionality of RTC is needed
+		 * This will make the driver to register the watchdog device.
+		 */
+		//reset-source;
 		status = "okay";
 	};
 };
