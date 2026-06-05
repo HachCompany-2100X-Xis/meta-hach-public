@@ -25,6 +25,8 @@ SRC_URI:append = " \
     \
     file://${BASE_DTSI} \
     file://${HACH_DTS_FILENAME} \
+    \
+    file://0004-rtc-pcf2131-only-register-watchdog-if-reset-source-enabled.patch \
 "
 
 KBUILD_DEFCONFIG:imx6ul-var-dart = ""

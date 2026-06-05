@@ -66,6 +66,8 @@ TOOLCHAIN_TARGET_TASK:append = " \
     magic_enum-dev \
     swupdate-dev \
     etl-dev \
+    sqlitecpp-dev \
+    sqlitecpp-staticdev \
 "
 
 # Include build-time dependencies for Hach software in the SDK

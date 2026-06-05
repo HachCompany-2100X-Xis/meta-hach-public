@@ -1,0 +1,46 @@
+diff --git a/drivers/rtc/rtc-pcf2131.c b/drivers/rtc/rtc-pcf2131.c
+index 94d7ce17a395..ffd1c988fcbf 100644
+--- a/drivers/rtc/rtc-pcf2131.c
++++ b/drivers/rtc/rtc-pcf2131.c
+@@ -621,15 +621,17 @@ static int pcf2131_probe(struct device *dev, struct regmap *regmap,
+ 	 * Select 1Hz clock source for watchdog timer.
+ 	 * Note: Countdown timer disabled and not available.
+ 	 */
+-	ret = regmap_update_bits(pcf2131->regmap, PCF2131_REG_WD_CTL,
+-				 PCF2131_BIT_WD_CTL_CD |
+-				 PCF2131_BIT_WD_CTL_TF1 |
+-				 PCF2131_BIT_WD_CTL_TF0,
+-				 PCF2131_BIT_WD_CTL_CD |
+-				 PCF2131_BIT_WD_CTL_TF1);
+-	if (ret) {
+-		dev_err(dev, "%s: watchdog config (wd_ctl) failed\n", __func__);
+-		return ret;
++	if (device_property_read_bool(dev, "enable-watchdog")) {
++		ret = regmap_update_bits(pcf2131->regmap, PCF2131_REG_WD_CTL,
++					 PCF2131_BIT_WD_CTL_CD |
++					 PCF2131_BIT_WD_CTL_TF1 |
++					 PCF2131_BIT_WD_CTL_TF0,
++					 PCF2131_BIT_WD_CTL_CD |
++					 PCF2131_BIT_WD_CTL_TF1);
++		if (ret) {
++			dev_err(dev, "%s: watchdog config failed\n", __func__);
++			return ret;
++		}
+ 	}
+
+ 	/* Test if watchdog timer is started by bootloader */
+@@ -641,9 +643,11 @@ static int pcf2131_probe(struct device *dev, struct regmap *regmap,
+ 		set_bit(WDOG_HW_RUNNING, &pcf2131->wdd.status);
+
+ #ifdef CONFIG_WATCHDOG
+-	ret = devm_watchdog_register_device(dev, &pcf2131->wdd);
+-	if (ret)
+-		return ret;
++	if (device_property_read_bool(dev, "enable-watchdog")) {
++		ret = devm_watchdog_register_device(dev, &pcf2131->wdd);
++		if (ret)
++			return ret;
++	}
+ #endif /* CONFIG_WATCHDOG */
+
+ 	/*
