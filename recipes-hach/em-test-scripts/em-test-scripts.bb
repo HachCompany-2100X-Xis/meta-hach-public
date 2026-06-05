@@ -7,6 +7,7 @@ LICENSE = "CLOSED"
 inherit systemd
 
 SRC_URI = "file://em_stream_server.py \
+           file://lamp_toggle.sh \
            file://em-stream-server.service"
 
 S = "${WORKDIR}"
@@ -17,10 +18,12 @@ SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 do_install() {
     install -d ${D}/opt/hach/scripts
     install -m 0755 ${WORKDIR}/em_stream_server.py ${D}/opt/hach/scripts/em_stream_server.py
+    install -m 0755 ${WORKDIR}/lamp_toggle.sh      ${D}/opt/hach/scripts/lamp_toggle.sh
 
     install -d ${D}${systemd_system_unitdir}
     install -m 0644 ${WORKDIR}/em-stream-server.service ${D}${systemd_system_unitdir}/em-stream-server.service
 }
 
 FILES:${PN} += "/opt/hach/scripts/em_stream_server.py \
+                /opt/hach/scripts/lamp_toggle.sh \
                 ${systemd_system_unitdir}/em-stream-server.service"
