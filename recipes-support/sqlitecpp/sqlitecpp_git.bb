@@ -10,7 +10,8 @@ SRC_URI = "git://github.com/HachCompany-Common/SQLiteCpp.git;protocol=https;bran
 SRCREV = "d66a92a53dc4c333e8491584a8ca452dc058c977"
 
 # Last release tag base: https://github.com/HachCompany-Common/SQLiteCpp/releases/tag/3.3.3
-PV = "3.3.3+git${SRCPV}"
+# Use the actual version from SHA used above for sqlite3
+PV = "3.51.3+git${SRCPV}"
 
 S = "${WORKDIR}/git"
 
@@ -81,7 +82,20 @@ SQLITECPP_SQLITE_CPPFLAGS = " \
     -DSQLITE_DEFAULT_MEMSTATUS=0 \
     -DSQLITE_DEFAULT_WAL_SYNCHRONOUS=1 \
 "
+CFLAGS:append   = " ${SQLITECPP_SQLITE_CPPFLAGS}"
 CPPFLAGS:append = " ${SQLITECPP_SQLITE_CPPFLAGS}"
+
+# Remove the sqlite3.h header installed by sqlitecpp since it would conflict with the one from yocto's libsqlite3-dev.
+# Other recipes' will add DEPENDS += "sqlitecpp" along with other packages and they may add indirectly libsqlite3-dev as
+# dependency, Hence this will add SYSROOT prepare conflict with this package's .h file vs sqlite3's one.
+#
+# Since, we're building CPP wrapper with internal bundled sqlite3 with both built as static libs, we do not need to put
+# .h file in SDK and yocto's sysroot. So leave yocto's sqlite3 package to provide the .h file for SDK and sysroot so
+# that other non hach packages that needs dynamic lib from sqlite3 and C style header then they're are in SYNC with each
+# other.
+do_install:append() {
+    rm -f ${D}${includedir}/sqlite3.h
+}
 
 # ----------------------------------------------------------------------------------------------------------------------
 # Packaging
@@ -92,10 +106,13 @@ FILES:${PN} = ""
 ALLOW_EMPTY:${PN} = "1"
 
 # Development metadata / headers / CMake package files
+#
+# ${includedir}/sqlite3.h is intentionally left out since it would conflict with the one from yocto's libsqlite3-dev
+# See comments above in do_install for rationale.
+#
 FILES:${PN}-dev = " \
     ${libdir}/cmake/SQLiteCpp \
     ${includedir}/SQLiteCpp \
-    ${includedir}/sqlite3.h \
     ${datadir}/SQLiteCpp \
 "
 
@@ -104,13 +121,5 @@ FILES:${PN}-staticdev = " \
     ${libdir}/libSQLiteCpp.a \
     ${libdir}/libsqlite3.a \
 "
-
-# We provide the same -dev files as libsqlite3-dev, so we need to make sure to conflict and replace it to avoid file 
-# collisions. Mainly it is around the sqlite3.h header, However we want ours for development since it is built with the 
-# same compile-time options as the library, and we don't want to accidentally pull in a different version of sqlite3.h 
-# from the yocto given libsqlite3-dev package which may have different compile-time options and cause subtle bugs.
-RPROVIDES:${PN}-dev += "libsqlite3-dev"
-RCONFLICTS:${PN}-dev += "libsqlite3-dev"
-RREPLACES:${PN}-dev += "libsqlite3-dev"
 
 BBCLASSEXTEND = "native nativesdk"
