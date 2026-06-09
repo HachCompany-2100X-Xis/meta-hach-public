@@ -24,6 +24,8 @@ S = "${WORKDIR}"
 SYSTEMD_SERVICE:${PN} = "em-stream-server.service"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
+RDEPENDS:${PN} += "bash python3-core"
+
 do_install() {
     install -d ${D}/opt/hach/scripts
     install -m 0755 ${WORKDIR}/em_stream_server.py ${D}/opt/hach/scripts/em_stream_server.py
