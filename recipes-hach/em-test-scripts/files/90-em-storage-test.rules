@@ -1,0 +1,16 @@
+# 90-em-storage-test.rules
+#
+# Auto-start/stop the EMC mass storage test when a USB stick is
+# inserted or removed.  Delegates to a systemd template service
+# (em-storage-test@<partition>.service) so the test runs in a proper
+# systemd context with full environment, journald logging, and clean
+# SIGTERM handling on removal.
+#
+# The service name encodes the partition name (e.g. sda1) so multiple
+# USB sticks are handled independently.
+
+ACTION=="add",    SUBSYSTEM=="block", DEVTYPE=="partition", SUBSYSTEMS=="usb", \
+    RUN+="/bin/systemctl start em-storage-test@%k.service"
+
+ACTION=="remove", SUBSYSTEM=="block", DEVTYPE=="partition", SUBSYSTEMS=="usb", \
+    RUN+="/bin/systemctl stop em-storage-test@%k.service"

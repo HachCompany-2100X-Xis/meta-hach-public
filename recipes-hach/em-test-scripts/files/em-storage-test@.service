@@ -1,0 +1,30 @@
+[Unit]
+Description=EMC mass storage test on USB partition %i
+
+[Service]
+Type=simple
+# Do not attempt to restart if the stick is yanked mid-test
+Restart=no
+
+# Wait up to 5 s for udisks2 to auto-mount the partition before starting.
+# (Mount happens in the same udev add-event pipeline, usually <200 ms.)
+ExecStartPre=/bin/sh -c \
+    'for i in 1 2 3 4 5 6 7 8 9 10; do \
+         mountpoint -q /run/media/%i && exit 0; \
+         sleep 0.5; \
+     done; \
+     echo "em-storage-test@%i: mount timeout" >&2; exit 1'
+
+ExecStart=/usr/bin/python3 /opt/hach/scripts/em_storage_test.py \
+    --mount /run/media/%i
+
+# On SIGTERM the script writes a final summary to em_test_meta.log then exits.
+# Give it 10 s before escalating to SIGKILL.
+TimeoutStopSec=10
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=em-storage-test
+
+# Run as root so fsync + posix_fadvise have no permission issues
+User=root
