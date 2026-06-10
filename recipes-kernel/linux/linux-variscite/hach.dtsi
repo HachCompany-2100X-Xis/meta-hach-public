@@ -142,6 +142,15 @@
 	pxp_v4l2 {
 		status = "disabled";
 	};
+
+	backlight: backlight {
+		compatible = "gpio-backlight";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_backlight>;
+		gpios = <&gpio5 9 GPIO_ACTIVE_HIGH>;
+		power-supply = <&reg_v5>;
+		default-on;
+	};
 };
 
 /*
@@ -667,13 +676,18 @@
 			/* LCD controls */
 			MX6ULL_PAD_SNVS_TAMPER7__GPIO5_IO07	0x3031
 			MX6ULL_PAD_SNVS_TAMPER8__GPIO5_IO08	0x3031
-			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x10b0
 		>;
 	};
 
 	pinctrl_rtc: rtcgrp {
 		fsl,pins = <
 			MX6ULL_PAD_SNVS_TAMPER1__GPIO5_IO01	0x10b0
+		>;
+	};
+
+	pinctrl_backlight: backlightgrp {
+		fsl,pins = <
+			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x130b0
 		>;
 	};
 };
