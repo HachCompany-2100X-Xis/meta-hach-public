@@ -23,7 +23,7 @@ index f75f7800ec1..7e61351cfa5 100644
  	imx6q-apalis-eval.dtb \
 diff --git a/arch/arm/dts/imx6ull-hach.dts b/arch/arm/dts/imx6ull-hach.dts
 new file mode 100644
-index 00000000000..7a9642edac3
+index 00000000000..4a8bc6b50ae
 --- /dev/null
 +++ b/arch/arm/dts/imx6ull-hach.dts
 @@ -0,0 +1,17 @@
@@ -46,7 +46,7 @@ index 00000000000..7a9642edac3
 +};
 diff --git a/arch/arm/dts/imx6ull-hach.dtsi b/arch/arm/dts/imx6ull-hach.dtsi
 new file mode 100644
-index 00000000000..097682cc123
+index 00000000000..7832fad024c
 --- /dev/null
 +++ b/arch/arm/dts/imx6ull-hach.dtsi
 @@ -0,0 +1,563 @@
@@ -463,7 +463,7 @@ index 00000000000..097682cc123
 +			MX6UL_PAD_CSI_DATA00__ECSPI2_SCLK	0x100b1
 +			MX6UL_PAD_CSI_DATA02__ECSPI2_MOSI	0x100b1
 +
-+			/* 
++			/*
 +			 * For our display we do not need this line
 +			 *	- CONFLIT with TUSB320 USB-C CC Logic's EN pin
 +			 */
@@ -649,7 +649,7 @@ index 914c372126a..faebc81e31a 100644
 +CONFIG_RTC_PCF2131=y
 +CONFIG_RTC_EMULATION=y
 diff --git a/include/configs/imx6ul_var_dart.h b/include/configs/imx6ul_var_dart.h
-index 2c8def77a7b..122234dc6ff 100644
+index 2c8def77a7b..7862a85aab1 100644
 --- a/include/configs/imx6ul_var_dart.h
 +++ b/include/configs/imx6ul_var_dart.h
 @@ -120,8 +120,8 @@
@@ -674,12 +674,19 @@ index 2c8def77a7b..122234dc6ff 100644
  					"setenv fdt_file ${soc_type}-${som}-${carrier}-${storage}-${mmc0_dev}.dtb; " \
  				"fi; " \
  			"fi; " \
-@@ -231,6 +233,8 @@
+@@ -231,7 +233,14 @@
  			"if test \"${fdt_file}\" = undefined; then " \
  				"echo WARNING: Could not determine dtb to use; " \
  			"fi; " \
+-		"fi;\0"
 +			"setenv fdt_file hach_device.dtb; " \
 +			"echo Using fdt_file=${fdt_file}; " \
- 		"fi;\0"
++		"fi;\0" \
++	"MODEL_NAME=2100X\0" \
++	"MODEL_TYPE=EPA\0" \
++	"SERIAL_NUM=1234567890\0" \
++	"FACTORY_RESET=no\0" \
++	"TEST_MODE=off\0"
  
  #define BOOT_TARGET_DEVICES(func) \
+ 	func(MMC, mmc, 0) \
