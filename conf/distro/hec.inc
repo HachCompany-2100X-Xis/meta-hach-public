@@ -42,6 +42,10 @@ PREFERRED_VERSION_libgpiod:var-som = "2.1.2"
 # Use the non-imx version of QEMU, since the imx one fails to build on the host
 PREFERRED_VERSION_qemu-system-native:qemuall = "8.2.7"
 
+# Use latest libharu recipe from meta-hach-public, Old version 2.4.4 is available from poly but we'll use our latest.
+PREFERRED_VERSION_libharu:var-som = "2.4.6"
+PREFERRED_VERSION_libharu:qemuall = "2.4.6"
+
 # Override: Disable examples for some QT packages
 PACKAGECONFIG:remove:class-target:pn-qtbase        = " examples"
 PACKAGECONFIG:remove:class-target:pn-qtdeclarative = " examples"
@@ -68,6 +72,7 @@ TOOLCHAIN_TARGET_TASK:append = " \
     etl-dev \
     sqlitecpp-dev \
     sqlitecpp-staticdev \
+    libharu-dev \
 "
 
 # Include build-time dependencies for Hach software in the SDK
