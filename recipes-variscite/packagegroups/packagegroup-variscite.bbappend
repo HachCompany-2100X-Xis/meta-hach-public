@@ -2,6 +2,7 @@
 RDEPENDS:${PN}-devel:append = " \
     libusb1 \
     libevent \
+    libevent-pthreads \
     \
     htop \
     iftop \
