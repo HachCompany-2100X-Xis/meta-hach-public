@@ -107,17 +107,9 @@
 
 			regulator-always-on;
 			regulator-boot-on;
-
-			/*
-			 * The rail is dropped in suspend by the gpio-regulator driver's LATE dev_pm_ops (see gpio-regulator.c).
-			 * Do NOT add regulator-state-mem here: it makes the regulator core apply the "mem" suspend
-			 * state at registration, which would turn this rail off at boot.
-			 */
-			/*
 			regulator-state-mem {
 				regulator-off-in-suspend;
 			};
-			*/
 		};
 
 		/*
@@ -128,14 +120,14 @@
 		*   2. OTG hardware pin HIGH    (GPIO4_IO17 = gpio-113, "chrgr_otg_en")
 		*
 		* bq25890_vbus_enable() only writes the register; it has no GPIO handling. usb_otg_en drives GPIO4_IO17 
-		* as a vin-supply wrapper so both conditions are satisfied before the BQ25890 boost output becomes active.
+		* as a vin-supply wrapper so both conditions are satisfied before the BQ25890 boost output becomes active
 		*
-		* DSEL (GPIO5_IO3 = gpio-131) is the TS3USB221A select pin:
+		* CHARGER_DSEL (GPIO5_IO3 = gpio-131) is the TS3USB221A select pin:
 		*   HIGH → SOM D+/D- routed to J4 connector (host mode)
 		*   LOW  → BQ25890 D+/D- routed to J4 connector (BC1.2 charger detection)
 		*
-		* DSEL is NOT software-controlled. The BQ25890 drives it open-drain and R14 pulls it HIGH when the 
-		* BQ25890 releases it. In OTG boost mode the BQ25890 releases DSEL so R14 pulls HIGH, routing SOM D+/D- 
+		* CHARGER_DSEL is NOT software-controlled. The BQ25890 drives it open-drain and R14 pulls it HIGH when
+		* BQ25890 releases it. In OTG boost mode the BQ25890 releases DSEL so R14 pulls HIGH, routing SOM D+/D-
 		* to J4.
 		*
 		* In device mode the BQ25890 also releases DSEL (no BC1.2 in progress), so R14 keeps DSEL HIGH and SOM 
@@ -143,9 +135,8 @@
 		* device mode because regulator_disable() drives GPIO LOW, disconnecting SOM D+/D- from J4.
 		*
 		* Enable sequence (bottom-up through the vin-supply chain):
-		*   (1) usb_otg_vbus   → BQ25890 bq25890_vbus_enable() → REG03 OTG_CONFIG=1
-		*   (2) usb_otg_en     → GPIO4_IO17 HIGH → BQ25890 OTG hardware enable
-		*       → 5 V boost output now active on VBUS pin
+		*   (1) usb_otg_vbus → BQ25890 bq25890_vbus_enable() → REG03 OTG_CONFIG=1
+		*   (2) usb_otg_en → GPIO4_IO17 HIGH → BQ25890 OTG hardware enable → 5V boost o/p now active on VBUS pin
 		*   DSEL floats HIGH autonomously via R14 pull-up.
 		*
 		* ci_hdrc host.c calls regulator_enable(vbus-supply) on host mode start and regulator_disable (vbus-
@@ -568,9 +559,6 @@
 			MX6UL_PAD_ENET2_TX_DATA1__GPIO2_IO12	0x10b0
 			MX6UL_PAD_ENET2_TX_EN__GPIO2_IO13	0x10b0
 
-			/* Lid detect */
-			MX6UL_PAD_LCD_ENABLE__GPIO3_IO01	0x3031
-
 			/* EN: Lamp, LED */
 			MX6UL_PAD_UART3_CTS_B__GPIO1_IO26	0x3031
 			MX6UL_PAD_UART3_RTS_B__GPIO1_IO27	0x3031
@@ -597,6 +585,9 @@
 
 			/* Analog voltage EN, external pull down */
 			MX6UL_PAD_LCD_CLK__GPIO3_IO00		0x3031
+
+			/* Lid detect */
+			MX6UL_PAD_LCD_ENABLE__GPIO3_IO01	0x3031
 		>;
 	};
 
