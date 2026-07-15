@@ -17,45 +17,6 @@
 	model = "Hach devices based on Variscite DART-6UL with i.MX6ULL, eMMC, SD card & WM8904";
 	compatible = "hach,imx6ul-var-dart", "variscite,imx6ul-var-dart", "fsl,imx6ull";
 
-	/*
-	 * USB OTG VBUS + OTG_EN regulator chain.
-	 *
-	 * The BQ25890 requires TWO conditions for 5 V boost output:
-	 *   1. REG03[5] OTG_CONFIG = 1  (set by bq25890_vbus_enable() via usb_otg_vbus)
-	 *   2. OTG hardware pin HIGH    (GPIO4_IO17 = gpio-113, "chrgr_otg_en")
-	 * bq25890_vbus_enable() only writes the register; it has no GPIO handling.
-	 * usb_otg_en drives GPIO4_IO17 as a vin-supply wrapper so both conditions
-	 * are satisfied before the BQ25890 boost output becomes active.
-	 *
-	 * DSEL (GPIO5_IO3 = gpio-131) is the TS3USB221A select pin:
-	 *   HIGH → SOM D+/D- routed to J4 connector (host mode)
-	 *   LOW  → BQ25890 D+/D- routed to J4 connector (BC1.2 charger detection)
-	 *
-	 * DSEL is NOT software-controlled. The BQ25890 drives it open-drain and
-	 * R14 pulls it HIGH when the BQ25890 releases it. In OTG boost mode the
-	 * BQ25890 releases DSEL so R14 pulls HIGH, routing SOM D+/D- to J4.
-	 * In device mode the BQ25890 also releases DSEL (no BC1.2 in progress),
-	 * so R14 keeps DSEL HIGH and SOM D+/D- stays connected — device mode works.
-	 * Software-controlling DSEL via a regulator-fixed breaks device mode because
-	 * regulator_disable() drives GPIO LOW, disconnecting SOM D+/D- from J4.
-	 *
-	 * Enable sequence (bottom-up through the vin-supply chain):
-	 *   (1) usb_otg_vbus   → BQ25890 bq25890_vbus_enable() → REG03 OTG_CONFIG=1
-	 *   (2) usb_otg_en     → GPIO4_IO17 HIGH → BQ25890 OTG hardware enable
-	 *       → 5 V boost output now active on VBUS pin
-	 *   DSEL floats HIGH autonomously via R14 pull-up.
-	 *
-	 * ci_hdrc host.c calls regulator_enable(vbus-supply) on host mode start
-	 * and regulator_disable(vbus-supply) on host mode stop — no userspace needed.
-	 */
-	usb_otg_en: regulator-usb-otg-en {
-		compatible = "regulator-fixed";
-		regulator-name = "usb-otg-en";
-		gpio = <&gpio4 17 GPIO_ACTIVE_HIGH>;
-		enable-active-high;
-		vin-supply = <&usb_otg_vbus>;
-	};
-
 	aliases {
 		ethernet0 = &fec1;
 	};
@@ -119,38 +80,6 @@
 			regulator-max-microvolt = <3300000>;
 		};
 
-		reg_v5: regulator-v5 {
-			compatible = "regulator-fixed";
-			regulator-name = "V5";
-			regulator-min-microvolt = <5000000>;
-			regulator-max-microvolt = <5000000>;
-			pinctrl-names = "default";
-			pinctrl-0 = <&pinctrl_v5_power>;
-			gpio = <&gpio1 24 GPIO_ACTIVE_HIGH>;
-			enable-active-high;
-			regulator-always-on;
-			regulator-boot-on;
-			regulator-state-mem {
-				regulator-off-in-suspend;
-			};
-		};
-
-		reg_v33: regulator-v33 {
-			compatible = "regulator-fixed";
-			regulator-name = "V33";
-			regulator-min-microvolt = <3300000>;
-			regulator-max-microvolt = <3300000>;
-			pinctrl-names = "default";
-			pinctrl-0 = <&pinctrl_v33_power>;
-			gpio = <&gpio3 0 GPIO_ACTIVE_HIGH>;
-			enable-active-high;
-			regulator-always-on;
-			regulator-boot-on;
-			regulator-state-mem {
-				regulator-off-in-suspend;
-			};
-		};
-
 		reg_module_3v3_avdd: regulator-module-3v3-avdd {
 			compatible = "regulator-fixed";
 			regulator-always-on;
@@ -161,6 +90,73 @@
 			regulator-state-mem {
 				regulator-off-in-suspend;
 			};
+		};
+
+		reg_v5: regulator-v5 {
+			compatible = "regulator-gpio";
+			regulator-name = "V5";
+			regulator-min-microvolt = <5000000>;
+			regulator-max-microvolt = <5000000>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&pinctrl_v5_power>;
+
+			gpios = <&gpio1 24 GPIO_ACTIVE_HIGH>;
+			gpios-states = <1>;		/* boot high = on */
+			states = <5000000 0x1>,		/* on  */
+				 <0       0x0>;		/* off */
+
+			regulator-always-on;
+			regulator-boot-on;
+
+			/*
+			 * The rail is dropped in suspend by the gpio-regulator driver's LATE dev_pm_ops (see gpio-regulator.c).
+			 * Do NOT add regulator-state-mem here: it makes the regulator core apply the "mem" suspend
+			 * state at registration, which would turn this rail off at boot.
+			 */
+			/*
+			regulator-state-mem {
+				regulator-off-in-suspend;
+			};
+			*/
+		};
+
+		/*
+		* USB OTG VBUS + OTG_EN regulator chain.
+		*
+		* The BQ25890 requires TWO conditions for 5 V boost output:
+		*   1. REG03[5] OTG_CONFIG = 1  (set by bq25890_vbus_enable() via usb_otg_vbus)
+		*   2. OTG hardware pin HIGH    (GPIO4_IO17 = gpio-113, "chrgr_otg_en")
+		*
+		* bq25890_vbus_enable() only writes the register; it has no GPIO handling. usb_otg_en drives GPIO4_IO17 
+		* as a vin-supply wrapper so both conditions are satisfied before the BQ25890 boost output becomes active.
+		*
+		* DSEL (GPIO5_IO3 = gpio-131) is the TS3USB221A select pin:
+		*   HIGH → SOM D+/D- routed to J4 connector (host mode)
+		*   LOW  → BQ25890 D+/D- routed to J4 connector (BC1.2 charger detection)
+		*
+		* DSEL is NOT software-controlled. The BQ25890 drives it open-drain and R14 pulls it HIGH when the 
+		* BQ25890 releases it. In OTG boost mode the BQ25890 releases DSEL so R14 pulls HIGH, routing SOM D+/D- 
+		* to J4.
+		*
+		* In device mode the BQ25890 also releases DSEL (no BC1.2 in progress), so R14 keeps DSEL HIGH and SOM 
+		* D+/D- stays connected — device mode works. Software-controlling DSEL via a regulator-fixed breaks 
+		* device mode because regulator_disable() drives GPIO LOW, disconnecting SOM D+/D- from J4.
+		*
+		* Enable sequence (bottom-up through the vin-supply chain):
+		*   (1) usb_otg_vbus   → BQ25890 bq25890_vbus_enable() → REG03 OTG_CONFIG=1
+		*   (2) usb_otg_en     → GPIO4_IO17 HIGH → BQ25890 OTG hardware enable
+		*       → 5 V boost output now active on VBUS pin
+		*   DSEL floats HIGH autonomously via R14 pull-up.
+		*
+		* ci_hdrc host.c calls regulator_enable(vbus-supply) on host mode start and regulator_disable (vbus-
+		* supply) on host mode stop — no userspace needed.
+		*/
+		usb_otg_en: regulator-usb-otg-en {
+			compatible = "regulator-fixed";
+			regulator-name = "usb-otg-en";
+			gpio = <&gpio4 17 GPIO_ACTIVE_HIGH>;
+			enable-active-high;
+			vin-supply = <&usb_otg_vbus>;
 		};
 	};
 
@@ -187,7 +183,6 @@
 		pinctrl-names = "default";
 		pinctrl-0 = <&pinctrl_backlight>;
 		gpios = <&gpio5 9 GPIO_ACTIVE_HIGH>;
-		power-supply = <&reg_v5>;
 		default-on;
 	};
 };
@@ -315,32 +310,32 @@
 
 		// Below three settings are Optional properties //
 
-		// if present boost mode frequency will be 500kHz, otherwise 1.5MHz, we want 1.5 MHZ so disable this propert
+		// if present boost mode frequency will be 500kHz, otherwise 1.5MHz, we want 1.5 MHZ so disable it
 		//ti,boost-low-freq;
 
-		// If present the ILIM resistor will be used and the input current will be the lower between the resistor setting
-		// and the IINLIM register setting. We need this property.
+		// If present the ILIM resistor will be used and the input current will be the lower between the resistor
+		// setting and the IINLIM register setting. We need this property.
 		ti,use-ilim-pin;
 
-		// Temperature above which the charge current is lowered, to avoid overheating (in degrees Celsius). If omitted,
-		// the default setting will be used (120 degrees)
+		// Temperature above which the charge current is lowered, to avoid overheating (in degrees Celsius). If
+		// omitted, the default setting will be used (120 degrees)
 		ti,thermal-regulation-threshold = <120>;
 
+		/* Keep it here to avoid ERROR: Properties must precede subnodes */
 		status = "okay";
 
-		// BQ25890 registers a "usb_otg_vbus" regulator with of_match="usb-otg-vbus".
-		// This child node provides a DT phandle so other nodes can reference it
-		// via vbus-supply. The regulator enable path calls bq25890_set_otg_cfg(1)
-		// which sets REG03 bit 5 (F_OTG_CFG) to enable the 5 V boost output.
+		// BQ25890 registers a "usb_otg_vbus" regulator with of_match="usb-otg-vbus". This child node provides a
+		// DT phandle so other nodes can reference it via vbus-supply. The regulator enable path calls 
+		// bq25890_set_otg_cfg(1) which sets REG03 bit 5 (F_OTG_CFG) to enable the 5 V boost output.
 		usb_otg_vbus: usb-otg-vbus {};
 	};
 
 	// TI TUSB320 USB Type-C CC Logic Controller
 	// Driver: drivers/extcon/extcon-usbc-tusb320.c
 	// The connector child node selects DRP mode via the typec framework.
-	// The kernel applies data-role=dual → TUSB320_MODE_DRP to REG 0x0A at probe
-	// time (after a kernel patch re-applies the mode following tusb320_reset()).
-	// Without the patch, tusb320_reset() overwrites DRP with TUSB320_MODE_PORT.
+	// The kernel applies data-role=dual → TUSB320_MODE_DRP to REG 0x0A at probe  time (after a kernel patch re 
+	// applies the mode following tusb320_reset()). Without the patch, tusb320_reset() overwrites DRP with 
+	// TUSB320_MODE_PORT.
 	tusb320: tusb320@60 {
 		compatible = "ti,tusb320";
 		reg = <0x60>;
@@ -350,13 +345,14 @@
 		interrupt-parent = <&gpio4>;
 		interrupts = <20 IRQ_TYPE_EDGE_FALLING>;
 
+		/* Keep it here to avoid ERROR: Properties must precede subnodes*/
 		status = "okay";
 
 		// USB-C connector: DRP (Dual Role Port) — can be either host or device.
-		// typec_get_fw_cap() reads power-role="dual" → TYPEC_PORT_DRP.
-		// tusb320_typec_probe() stores this in priv->port_type.
-		// The kernel patch (0004-extcon-usbc-tusb320-reapply-port-type-after-reset)
-		// re-applies DRP via set_mode(TUSB320_MODE_DRP) after tusb320_reset().
+		// typec_get_fw_cap() reads power-role="dual" → TYPEC_PORT_DRP. tusb320_typec_probe() stores this in 
+		// priv->port_type.
+		// The kernel patch (0004-extcon-usbc-tusb320-reapply-port-type-after-reset) re-applies DRP via set_mode
+		// (TUSB320_MODE_DRP) after tusb320_reset().
 		connector {
 			compatible = "usb-c-connector";
 			label = "USB-C";
@@ -440,29 +436,24 @@
 	*/
 };
 
-
-
 /*
  * USB-1 OTG (DRP — Dual Role Port: host or device).
  *
  * VBUS/role detection architecture:
- *  - TUSB320 connector child node configures DRP mode via the typec framework.
- *    The kernel patch (0004-extcon-usbc-tusb320-reapply-port-type-after-reset)
- *    re-applies TUSB320_MODE_DRP after tusb320_reset() clears it at probe time.
- *  - extcon = <&tusb320 &tusb320>: first phandle registers EXTCON_USB (VBUS/
- *    gadget) notifier; second registers EXTCON_USB_HOST (ID/host) notifier.
- *    A single phandle only registers the VBUS notifier — the host notifier is
- *    never registered, so extcon USB-HOST events are silently ignored by ci_hdrc.
- *  - vbus-supply = <&usb_otg_en>: ci_hdrc host.c enables this regulator
- *    on host mode start, enabling BQ25890 5 V boost (REG03+GPIO4_IO17).
- *    DSEL is autonomous — BQ25890 open-drain + R14 pull-up; no DT control.
+ *  - TUSB320 connector child node configures DRP mode via the typec framework. The kernel patch 
+ *    (0004-extcon-usbc-tusb320-reapply-port-type-after-reset) re-applies TUSB320_MODE_DRP after tusb320_reset() clears 
+ *    it at probe time.
+ *  - extcon = <&tusb320 &tusb320>: first phandle registers EXTCON_USB (VBUS/gadget) notifier; second registers 
+ *    EXTCON_USB_HOST (ID/host) notifier. A single phandle only registers the VBUS notifier — the host notifier is never
+ *    registered, so extcon USB-HOST events are silently ignored by ci_hdrc.
+ *  - vbus-supply = <&usb_otg_en>: ci_hdrc host.c enables this regulator on host mode start, enabling BQ25890 5 V boost 
+ *    (REG03+GPIO4_IO17). DSEL is autonomous — BQ25890 open-drain + R14 pull-up; no DT control.
  *  - TUSB320 must be enabled via gpio-hog on GPIO4_IO24 (EN_N) before probing.
- *  - Schematic review (May 2026) found D+/D- swapped between J4 USB-C
- *    connector and TS3USB221A common pins; cable-side swap is the test
- *    workaround until a PCB revision is produced.
+ *  - Schematic review (May 2026) found D+/D- swapped between J4 USB-C connector and TS3USB221A common pins; cable-side 
+ *    swap is the test workaround until a PCB revision is produced.
  */
-/* Skip mxs_phy DCD — BQ25890 handles BC1.2 charger detection */
 &usbphy1 {
+	/* Skip mxs_phy DCD — BQ25890 handles BC1.2 charger detection */
 	fsl,skip-dcd;
 };
 &usbotg1 {
@@ -485,10 +476,9 @@
 
 /*
  * TUSB320 USB-C CC logic enable.
- * EN_N (GPIO4_IO24) is active-low with internal pullup; assert LOW at boot to
- * keep the chip enabled. gpio-hog drives the pin before userspace starts.
- * gpios = <24 0>: pin 24, GPIO_ACTIVE_HIGH (no inversion); output-low sets
- * the physical pin LOW, which asserts EN_N and enables the TUSB320.
+ * EN_N (GPIO4_IO24) is active-low with internal pullup; assert LOW at boot to keep the chip enabled. gpio-hog drives 
+ * the pin before userspace starts. gpios = <24 0>:, GPIO_ACTIVE_HIGH (no inversion); output-low sets the physical pin
+ * LOW, which asserts EN_N and enables the TUSB320.
  */
 &gpio4 {
 	tusb320-en-n-hog {
@@ -517,6 +507,10 @@
 	status = "okay";
 };
 
+/*
+ * SPI-2
+ *	 - B&W memory in place display
+ */
 &ecspi2 {
 	#address-cells = <1>;
 	#size-cells = <0>;
@@ -534,7 +528,6 @@
 		spi-cs-high;
 		disp-gpios        = <&gpio5 8 GPIO_ACTIVE_HIGH>;
 		extcomin-gpios    = <&gpio5 7 GPIO_ACTIVE_HIGH>;
-		vdd-supply = <&reg_v5>;
 		status = "okay";
 	};
 };
@@ -576,17 +569,11 @@
 			MX6UL_PAD_ENET2_TX_EN__GPIO2_IO13	0x10b0
 
 			/* Lid detect */
-			MX6UL_PAD_LCD_ENABLE__GPIO3_IO01	0x10b0
+			MX6UL_PAD_LCD_ENABLE__GPIO3_IO01	0x3031
 
 			/* EN: Lamp, LED */
-			MX6UL_PAD_UART3_CTS_B__GPIO1_IO26	0x10b0
-			MX6UL_PAD_UART3_RTS_B__GPIO1_IO27	0x10b0
-
-			/* Charger detect */
-			MX6UL_PAD_CSI_PIXCLK__GPIO4_IO18	0x3031
-
-			/* Charger OTG boost enable */
-			MX6UL_PAD_CSI_MCLK__GPIO4_IO17		0x10b0
+			MX6UL_PAD_UART3_CTS_B__GPIO1_IO26	0x3031
+			MX6UL_PAD_UART3_RTS_B__GPIO1_IO27	0x3031
 
 			/* ADC Reset & Data ready IRQ */
 			MX6UL_PAD_JTAG_MOD__GPIO1_IO10		0x1b0b0
@@ -599,10 +586,17 @@
 			MX6UL_PAD_GPIO1_IO04__GPIO1_IO04	0x10b0
 			MX6UL_PAD_UART1_CTS_B__GPIO1_IO18	0x10b0
 
+			/* Charger OTG boost enable & detect */
+			MX6UL_PAD_CSI_MCLK__GPIO4_IO17		0x10b0
+			MX6UL_PAD_CSI_PIXCLK__GPIO4_IO18	0x3031
+
 			/* TUSB320 USB-C CC Logic: ID, Port, EN */
-			MX6UL_PAD_CSI_VSYNC__GPIO4_IO19		0x10b0
-			MX6UL_PAD_CSI_DATA01__GPIO4_IO22	0x10b0
-			MX6UL_PAD_CSI_DATA03__GPIO4_IO24	0x10b0
+			MX6UL_PAD_CSI_VSYNC__GPIO4_IO19		0x3031
+			MX6UL_PAD_CSI_DATA01__GPIO4_IO22	0x3031
+			MX6UL_PAD_CSI_DATA03__GPIO4_IO24	0x3031
+
+			/* Analog voltage EN, external pull down */
+			MX6UL_PAD_LCD_CLK__GPIO3_IO00		0x3031
 		>;
 	};
 
@@ -662,20 +656,14 @@
 
 	pinctrl_v5_power: v5Power {
 		fsl,pins = <
-			MX6UL_PAD_UART3_TX_DATA__GPIO1_IO24	0x10b0
-		>;
-	};
-
-	pinctrl_v33_power: v33Power {
-		fsl,pins = <
-			MX6UL_PAD_LCD_CLK__GPIO3_IO00		0x10b0
+			MX6UL_PAD_UART3_TX_DATA__GPIO1_IO24	0x3031
 		>;
 	};
 
 	/* Battery Charger IRQ - Active Low Signal */
 	pinctrl_charger_irq: chargerIrq {
 		fsl,pins = <
-			MX6UL_PAD_NAND_CE1_B__GPIO4_IO14	0x10b0
+			MX6UL_PAD_NAND_CE1_B__GPIO4_IO14	0x3031
 		>;
 	};
 
@@ -729,10 +717,10 @@
 	pinctrl_snvs_gpios: snvsgpiogrp {
 		fsl,pins = <
 			/* CHARGER_DSEL - Active low */
-			MX6ULL_PAD_SNVS_TAMPER3__GPIO5_IO03	0x10b0
+			MX6ULL_PAD_SNVS_TAMPER3__GPIO5_IO03	0x3031
 
 			/* Power On/Off */
-			MX6ULL_PAD_SNVS_TAMPER5__GPIO5_IO05	0x10b0
+			MX6ULL_PAD_SNVS_TAMPER5__GPIO5_IO05	0x3031
 
 			/* LCD controls */
 			MX6ULL_PAD_SNVS_TAMPER7__GPIO5_IO07	0x3031
@@ -742,13 +730,13 @@
 
 	pinctrl_rtc: rtcgrp {
 		fsl,pins = <
-			MX6ULL_PAD_SNVS_TAMPER1__GPIO5_IO01	0x10b0
+			MX6ULL_PAD_SNVS_TAMPER1__GPIO5_IO01	0x3031
 		>;
 	};
 
 	pinctrl_backlight: backlightgrp {
 		fsl,pins = <
-			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x130b0
+			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x3031
 		>;
 	};
 };
