@@ -17,3 +17,188 @@
 	model = "Hach DART-6UL with i.MX6ULL, eMMC, SD card & WM8904 codec on Hach products";
 	compatible = "hach,imx6ul-var-dart", "variscite,imx6ul-var-dart", "fsl,imx6ull";
 };
+
+// gpiochip0
+&gpio1 {
+	gpio-line-names =
+		"unused",		// Line 0: ADC_IN0
+		"DPOT_UD",		// Line 1
+		"unused",		// Line 2: ADC_IN2
+		"DPOT_CS_0_DEG",	// Line 3
+		"DPOT_CS_90_DEG",	// Line 4
+		"ADC_DRDY",		// Line 5
+		"unused",		// Line 6
+		"unused",		// Line 7
+		"BEEPER_PWM",		// Line 8
+		"DPOT_CLK",		// Line 9
+		"ADC_RESET",		// Line 10
+		"unused",		// Line 11
+		"unused",		// Line 12
+		"unused",		// Line 13
+		"unused",		// Line 14
+		"unused",		// Line 15
+		"unused",		// Line 16
+		"unused",		// Line 17
+		"DPOT_CS_LED",		// Line 18
+		"unused",		// Line 19
+		"unused",		// Line 20
+		"unused",		// Line 21
+		"unused",		// Line 22
+		"unused",		// Line 23
+		"V5_EN",		// Line 24
+		"SDCARD_PWR",		// Line 25
+		"LAMP_EN",		// Line 26
+		"LED_EN",		// Line 27
+		"unused",		// Line 28
+		"unused",		// Line 29
+		"unused",		// Line 30
+		"unused";		// Line 31
+};
+
+// gpiochip1
+&gpio2 {
+	gpio-line-names =
+		"unused",		// Line 0
+		"unused",		// Line 1
+		"unused",		// Line 2
+		"unused",		// Line 3
+		"unused",		// Line 4
+		"unused",		// Line 5
+		"unused",		// Line 6
+		"unused",		// Line 7
+		"KEYPAD_DRV1",		// Line 8
+		"KEYPAD_DRV2",		// Line 9
+		"KEYPAD_DRV3",		// Line 10
+		"KEYPAD_RCV1",		// Line 11
+		"KEYPAD_RCV2",		// Line 12
+		"KEYPAD_RCV3",		// Line 13
+		"unused",		// Line 14
+		"SPI_2_CS",		// Line 15
+		"unused",		// Line 16
+		"unused",		// Line 17
+		"unused",		// Line 18
+		"unused",		// Line 19
+		"unused",		// Line 20
+		"unused",		// Line 21
+		"unused",		// Line 22
+		"unused",		// Line 23
+		"unused",		// Line 24
+		"unused",		// Line 25
+		"unused",		// Line 26
+		"unused",		// Line 27
+		"unused",		// Line 28
+		"unused",		// Line 29
+		"unused",		// Line 30
+		"unused";		// Line 31
+};
+
+// gpiochip2
+&gpio3 {
+	gpio-line-names =
+		"ANALOG_VOL_EN",	// Line 0
+		"LID_DETECT",		// Line 1
+		"unused",		// Line 2
+		"unused",		// Line 3
+		"unused",		// Line 4
+		"unused",		// Line 5
+		"unused",		// Line 6
+		"unused",		// Line 7
+		"KEYPAD_DRV1",		// Line 8
+		"KEYPAD_DRV2",		// Line 9
+		"KEYPAD_DRV3",		// Line 10
+		"KEYPAD_RCV1",		// Line 11
+		"KEYPAD_RCV2",		// Line 12
+		"KEYPAD_RCV3",		// Line 13
+		"unused",		// Line 14
+		"SPI_2_CS",		// Line 15
+		"unused",		// Line 16
+		"unused",		// Line 17
+		"unused",		// Line 18
+		"unused",		// Line 19
+		"unused",		// Line 20
+		"unused",		// Line 21
+		"unused",		// Line 22
+		"unused",		// Line 23
+		"unused",		// Line 24
+		"unused",		// Line 25
+		"unused",		// Line 26
+		"unused",		// Line 27
+		"unused",		// Line 28
+		"unused",		// Line 29
+		"unused",		// Line 30
+		"unused";		// Line 31
+};
+
+// gpiochip3
+&gpio4 {
+	gpio-line-names =
+		"unused",		// Line 0
+		"unused",		// Line 1
+		"unused",		// Line 2
+		"unused",		// Line 3
+		"unused",		// Line 4
+		"unused",		// Line 5
+		"unused",		// Line 6
+		"unused",		// Line 7
+		"unused",		// Line 8
+		"unused",		// Line 9
+		"unused",		// Line 10
+		"unused",		// Line 11
+		"unused",		// Line 12
+		"CPU_DC_SUPP_REG_DVFS",	// Line 13: reg_gpio_dvfs -> cpu0:dc-supply regulator
+		"CHARGER_INT",		// Line 14
+		"unused",		// Line 15
+		"unused",		// Line 16
+		"CHARGER_OTG_EN",	// Line 17
+		"CHARGER_DETECT",	// Line 18
+		"TUSB320_ID",		// Line 19
+		"TUSB320_INT",		// Line 20
+		"unused",		// Line 21
+		"TUSB320_PORT",		// Line 22
+		"unused",		// Line 23
+		"TUSB320_EN",		// Line 24
+		"unused",		// Line 25
+		"unused",		// Line 26
+		"unused",		// Line 27
+		"unused",		// Line 28
+		"unused",		// Line 29
+		"unused",		// Line 30
+		"unused";		// Line 31
+};
+
+// gpiochip4
+&gpio5 {
+	gpio-line-names =
+		"ETH_PHY_RESET",	// Line 0
+		"RTC_INT",		// Line 1
+		"unused",		// Line 2
+		"CHARGER_DSEL",		// Line 3
+		"unused",		// Line 4
+		"PWR_ON_OFF",		// Line 5
+		"unused",		// Line 6
+		"SER_LCD_EXTCOM",	// Line 7
+		"SER_LCD_ONOFF",	// Line 8
+		"SER_LCD_BKLT_EN",	// Line 9
+		"unused",		// Line 10
+		"unused",		// Line 11
+		"unused",		// Line 12
+		"unused",		// Line 13
+		"unused",		// Line 14
+		"unused",		// Line 15
+		"unused",		// Line 16
+		"unused",		// Line 17
+		"unused",		// Line 18
+		"unused",		// Line 19
+		"unused",		// Line 20
+		"unused",		// Line 21
+		"unused",		// Line 22
+		"unused",		// Line 23
+		"unused",		// Line 24
+		"unused",		// Line 25
+		"unused",		// Line 26
+		"unused",		// Line 27
+		"unused",		// Line 28
+		"unused",		// Line 29
+		"unused",		// Line 30
+		"unused";		// Line 31
+};
