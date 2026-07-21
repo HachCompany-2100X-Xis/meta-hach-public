@@ -119,7 +119,7 @@
 		*   1. REG03[5] OTG_CONFIG = 1  (set by bq25890_vbus_enable() via usb_otg_vbus)
 		*   2. OTG hardware pin HIGH    (GPIO4_IO17 = gpio-113, "chrgr_otg_en")
 		*
-		* bq25890_vbus_enable() only writes the register; it has no GPIO handling. usb_otg_en drives GPIO4_IO17 
+		* bq25890_vbus_enable() only writes the register; it has no GPIO handling. usb_otg_en drives GPIO4_IO17
 		* as a vin-supply wrapper so both conditions are satisfied before the BQ25890 boost output becomes active
 		*
 		* CHARGER_DSEL (GPIO5_IO3 = gpio-131) is the TS3USB221A select pin:
@@ -130,8 +130,8 @@
 		* BQ25890 releases it. In OTG boost mode the BQ25890 releases DSEL so R14 pulls HIGH, routing SOM D+/D-
 		* to J4.
 		*
-		* In device mode the BQ25890 also releases DSEL (no BC1.2 in progress), so R14 keeps DSEL HIGH and SOM 
-		* D+/D- stays connected — device mode works. Software-controlling DSEL via a regulator-fixed breaks 
+		* In device mode the BQ25890 also releases DSEL (no BC1.2 in progress), so R14 keeps DSEL HIGH and SOM
+		* D+/D- stays connected — device mode works. Software-controlling DSEL via a regulator-fixed breaks
 		* device mode because regulator_disable() drives GPIO LOW, disconnecting SOM D+/D- from J4.
 		*
 		* Enable sequence (bottom-up through the vin-supply chain):
@@ -316,7 +316,7 @@
 		status = "okay";
 
 		// BQ25890 registers a "usb_otg_vbus" regulator with of_match="usb-otg-vbus". This child node provides a
-		// DT phandle so other nodes can reference it via vbus-supply. The regulator enable path calls 
+		// DT phandle so other nodes can reference it via vbus-supply. The regulator enable path calls
 		// bq25890_set_otg_cfg(1) which sets REG03 bit 5 (F_OTG_CFG) to enable the 5 V boost output.
 		usb_otg_vbus: usb-otg-vbus {};
 	};
@@ -324,8 +324,8 @@
 	// TI TUSB320 USB Type-C CC Logic Controller
 	// Driver: drivers/extcon/extcon-usbc-tusb320.c
 	// The connector child node selects DRP mode via the typec framework.
-	// The kernel applies data-role=dual → TUSB320_MODE_DRP to REG 0x0A at probe  time (after a kernel patch re 
-	// applies the mode following tusb320_reset()). Without the patch, tusb320_reset() overwrites DRP with 
+	// The kernel applies data-role=dual → TUSB320_MODE_DRP to REG 0x0A at probe  time (after a kernel patch re
+	// applies the mode following tusb320_reset()). Without the patch, tusb320_reset() overwrites DRP with
 	// TUSB320_MODE_PORT.
 	tusb320: tusb320@60 {
 		compatible = "ti,tusb320";
@@ -340,7 +340,7 @@
 		status = "okay";
 
 		// USB-C connector: DRP (Dual Role Port) — can be either host or device.
-		// typec_get_fw_cap() reads power-role="dual" → TYPEC_PORT_DRP. tusb320_typec_probe() stores this in 
+		// typec_get_fw_cap() reads power-role="dual" → TYPEC_PORT_DRP. tusb320_typec_probe() stores this in
 		// priv->port_type.
 		// The kernel patch (0004-extcon-usbc-tusb320-reapply-port-type-after-reset) re-applies DRP via set_mode
 		// (TUSB320_MODE_DRP) after tusb320_reset().
@@ -395,6 +395,10 @@
 &snvs_pwrkey {
 	debounce-delay-ms = <50>;
 	linux,keycode = <KEY_POWER>;
+
+	// Arm the SNVS ON/OFF IRQ as a system wake source so a short press resumes from suspend-to-RAM. Long-press off
+	// or power-on stay in HW.
+	wakeup-source;
 	status = "okay";
 };
 
@@ -431,16 +435,16 @@
  * USB-1 OTG (DRP — Dual Role Port: host or device).
  *
  * VBUS/role detection architecture:
- *  - TUSB320 connector child node configures DRP mode via the typec framework. The kernel patch 
- *    (0004-extcon-usbc-tusb320-reapply-port-type-after-reset) re-applies TUSB320_MODE_DRP after tusb320_reset() clears 
+ *  - TUSB320 connector child node configures DRP mode via the typec framework. The kernel patch
+ *    (0004-extcon-usbc-tusb320-reapply-port-type-after-reset) re-applies TUSB320_MODE_DRP after tusb320_reset() clears
  *    it at probe time.
- *  - extcon = <&tusb320 &tusb320>: first phandle registers EXTCON_USB (VBUS/gadget) notifier; second registers 
+ *  - extcon = <&tusb320 &tusb320>: first phandle registers EXTCON_USB (VBUS/gadget) notifier; second registers
  *    EXTCON_USB_HOST (ID/host) notifier. A single phandle only registers the VBUS notifier — the host notifier is never
  *    registered, so extcon USB-HOST events are silently ignored by ci_hdrc.
- *  - vbus-supply = <&usb_otg_en>: ci_hdrc host.c enables this regulator on host mode start, enabling BQ25890 5 V boost 
+ *  - vbus-supply = <&usb_otg_en>: ci_hdrc host.c enables this regulator on host mode start, enabling BQ25890 5 V boost
  *    (REG03+GPIO4_IO17). DSEL is autonomous — BQ25890 open-drain + R14 pull-up; no DT control.
  *  - TUSB320 must be enabled via gpio-hog on GPIO4_IO24 (EN_N) before probing.
- *  - Schematic review (May 2026) found D+/D- swapped between J4 USB-C connector and TS3USB221A common pins; cable-side 
+ *  - Schematic review (May 2026) found D+/D- swapped between J4 USB-C connector and TS3USB221A common pins; cable-side
  *    swap is the test workaround until a PCB revision is produced.
  */
 &usbphy1 {
@@ -467,7 +471,7 @@
 
 /*
  * TUSB320 USB-C CC logic enable.
- * EN_N (GPIO4_IO24) is active-low with internal pullup; assert LOW at boot to keep the chip enabled. gpio-hog drives 
+ * EN_N (GPIO4_IO24) is active-low with internal pullup; assert LOW at boot to keep the chip enabled. gpio-hog drives
  * the pin before userspace starts. gpios = <24 0>:, GPIO_ACTIVE_HIGH (no inversion); output-low sets the physical pin
  * LOW, which asserts EN_N and enables the TUSB320.
  */
@@ -532,7 +536,7 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&pinctrl_adc1>;
 	vref-supply = <&reg_module_3v3_avdd>;
-	
+
 	/*
 	 * Require vf610_adc.c, Line:527 (vf610_adc_iio_channels[]) change
 	 * to 2 channels for Hach products since we only use IN0 and IN2.
@@ -595,8 +599,8 @@
 		fsl,pins = <
 			MX6UL_PAD_CSI_DATA00__ECSPI2_SCLK	0x100b1
 			MX6UL_PAD_CSI_DATA02__ECSPI2_MOSI	0x100b1
-			
-			/* 
+
+			/*
 			 * For our display we do not need this line
 			 *	- CONFLIT with TUSB320 USB-C CC Logic's EN pin
 			 */
