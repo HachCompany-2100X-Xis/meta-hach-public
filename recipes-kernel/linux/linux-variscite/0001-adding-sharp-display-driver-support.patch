@@ -41,7 +41,7 @@ new file mode 100644
 index 000000000000..17a08feb32fd
 --- /dev/null
 +++ b/drivers/video/fbdev/mipdisplay-3-2-inch.c
-@@ -0,0 +1,3199 @@
+@@ -0,0 +1,3208 @@
 +/*
 + * mipdisplay-3-2-inch.c -- framebuffer driver for Sharp Memory-in-Pixel
 + *                          3.2" LS032B7DD02 / LS027B7DH01 display
@@ -2901,7 +2901,16 @@ index 000000000000..17a08feb32fd
 +	ssize_t ret;
 +	((struct mipdisplay_par *)info->par)->oktosleep = 1;
 +	ret = fb_sys_write(info, buf, count, ppos);
-+	mipdisplay_invalidate(info, -1, 0);
++	if (ret > 0) {
++		unsigned int line_len = info->fix.line_length;
++		unsigned int start = (unsigned int)(*ppos - ret);
++		unsigned int end = (unsigned int)(*ppos - 1);
++		int y0 = (int)(start / line_len);
++		int y1 = (int)(end / line_len);
++		mipdisplay_invalidate(info, y0, y1 - y0 + 1);
++	} else {
++		mipdisplay_invalidate(info, -1, 0);
++	}
 +
 +	return ret;
 +}
