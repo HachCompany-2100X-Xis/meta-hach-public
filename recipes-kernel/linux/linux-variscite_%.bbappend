@@ -27,6 +27,7 @@ SRC_URI:append = " \
     file://${HACH_DTS_FILENAME} \
     \
     file://0004-rtc-pcf2131-only-register-watchdog-if-reset-source-enabled.patch \
+    file://0006-dmaengine-imx-sdma-enable-clocks-in-suspend-resume.patch \
 "
 
 KBUILD_DEFCONFIG:imx6ul-var-dart = ""
