@@ -1,0 +1,105 @@
+dmaengine: imx-sdma: enable clocks in system suspend/resume
+
+On i.MX SoCs without runtime PM (i.MX6SX/6UL/7D) the SDMA ipg/ahb clocks are
+gated whenever no DMA channel is active. The system-sleep late callbacks
+sdma_suspend()/sdma_resume() save/restore the SDMA context by running channel 0
+(sdma_run_channel0()) and by reading/writing the SDMA registers, all of which
+require those clocks to be running.
+
+Unlike sdma_runtime_resume(), which enables clk_ipg/clk_ahb before it touches the
+hardware, the system-sleep callbacks did not. So whenever SDMA happened to be idle
+at suspend (clocks gated), channel 0 never signalled ready:
+
+    imx-sdma 20ec000.dma-controller: Timeout waiting for CH0 ready
+    imx-sdma 20ec000.dma-controller: restore context error!
+    imx-sdma 20ec000.dma-controller: PM: ... sdma_resume ... returns -110
+
+On i.MX6ULL (Sharp SPI display on ecspi2 -> SDMA) this broke suspend-to-RAM: one 
+failed resume left SDMA wedged and every subsequent sdma_suspend() context-save 
+timed out too, until reboot.
+
+Enable clk_ipg/clk_ahb for the duration of the context save/restore on the
+non-runtime-PM SoCs, mirroring sdma_runtime_resume().
+
+Signed-off-by: Devang Patel <dpatel@hach.com>
+diff --git a/drivers/dma/imx-sdma.c b/drivers/dma/imx-sdma.c
+--- a/drivers/dma/imx-sdma.c
++++ b/drivers/dma/imx-sdma.c
+@@ -2728,10 +2728,23 @@
+ 	if (!sdma->is_on)
+ 		return 0;
+ 
++	/*
++	 * On SoCs without runtime PM (i.MX6SX/6UL/7D) the ipg/ahb clocks are
++	 * gated whenever no channel is active. The context save below runs
++	 * channel 0, and the register save touches the SDMA registers, both of
++	 * which need those clocks. Enable them for the duration (mirrors
++	 * sdma_runtime_resume). Without this, CH0 times out and the context
++	 * save fails ("save context error") whenever SDMA was idle at suspend.
++	 */
++	if (!sdma->drvdata->pm_runtime) {
++		clk_enable(sdma->clk_ipg);
++		clk_enable(sdma->clk_ahb);
++	}
++
+ 	ret = sdma_save_restore_context(sdma, true);
+ 	if (ret) {
+ 		dev_err(sdma->dev, "save context error!\n");
+-		return ret;
++		goto out;
+ 	}
+ 
+ 	/* save regs */
+@@ -2754,7 +2767,13 @@
+ 			readl_relaxed(sdma->regs + SDMA_DONE0_CONFIG + 4 * i);
+ 	}
+ 
+-	return 0;
++out:
++	if (!sdma->drvdata->pm_runtime) {
++		clk_disable(sdma->clk_ahb);
++		clk_disable(sdma->clk_ipg);
++	}
++
++	return ret;
+ }
+ 
+ static int sdma_resume(struct device *dev)
+@@ -2771,9 +2790,22 @@
+ 	if (!sdma->is_on)
+ 		return 0;
+ 
++	/*
++	 * Enable the ipg/ahb clocks around the register restore + channel 0
++	 * context reload on SoCs without runtime PM; they are gated when SDMA
++	 * is idle, and both the C0PTR probe below and the reload would
++	 * otherwise time out ("restore context error").
++	 */
++	if (!sdma->drvdata->pm_runtime) {
++		clk_enable(sdma->clk_ipg);
++		clk_enable(sdma->clk_ahb);
++	}
++
+ 	/* Do nothing if mega/fast mix not turned off */
+-	if (readl_relaxed(sdma->regs + SDMA_H_C0PTR))
+-		return 0;
++	if (readl_relaxed(sdma->regs + SDMA_H_C0PTR)) {
++		ret = 0;
++		goto out;
++	}
+ 
+ 	/* Firmware was lost, mark as "not ready" */
+ 	sdma->fw_loaded = false;
+@@ -2812,6 +2844,12 @@
+ 	if (ret)
+ 		dev_err(sdma->dev, "restore context error!\n");
+ 
++out:
++	if (!sdma->drvdata->pm_runtime) {
++		clk_disable(sdma->clk_ahb);
++		clk_disable(sdma->clk_ipg);
++	}
++
+ 	return ret;
+ }
+ #endif
