@@ -11,6 +11,8 @@ MFG_PKGS:append = " \
     python3-pyserial \
     python3-spidev \
     python3-pyusb \
+    python3-protobuf \
+    python3-pyzmq \
 "
 
 # Framebuffer packages.
