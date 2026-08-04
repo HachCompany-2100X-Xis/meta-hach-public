@@ -312,7 +312,7 @@
 		//IR Compensation Voltage Clamp (uV) - 96mV
 		ti,compensation-voltage= <96000>;
 
-		// Below three settings are Optional properties //
+		/* Below three settings are Optional properties */
 
 		// if present boost mode frequency will be 500kHz, otherwise 1.5MHz, we want 1.5 MHZ so disable it
 		//ti,boost-low-freq;
@@ -335,11 +335,6 @@
 	};
 
 	// TI TUSB320 USB Type-C CC Logic Controller
-	// Driver: drivers/extcon/extcon-usbc-tusb320.c
-	// The connector child node selects DRP mode via the typec framework.
-	// The kernel applies data-role=dual → TUSB320_MODE_DRP to REG 0x0A at probe  time (after a kernel patch re
-	// applies the mode following tusb320_reset()). Without the patch, tusb320_reset() overwrites DRP with
-	// TUSB320_MODE_PORT.
 	tusb320: tusb320@60 {
 		compatible = "ti,tusb320";
 		reg = <0x60>;
@@ -352,11 +347,20 @@
 		/* Keep it here to avoid ERROR: Properties must precede subnodes*/
 		status = "okay";
 
-		// USB-C connector: DRP (Dual Role Port) — can be either host or device.
-		// typec_get_fw_cap() reads power-role="dual" → TYPEC_PORT_DRP. tusb320_typec_probe() stores this in
-		// priv->port_type.
-		// The kernel patch (0004-extcon-usbc-tusb320-reapply-port-type-after-reset) re-applies DRP via set_mode
-		// (TUSB320_MODE_DRP) after tusb320_reset().
+		/*
+		 * USB-C connector: DRP (power-role="dual"). DRP is REQUIRED for C-to-C - a forced fixed sink (MODE_UFP)
+		 * breaks it: the CC role negotiation never completes so a native-C host never sources VBUS and nothing
+		 * attaches (only A-to-C works, via the cable's captive Rp).
+		 * The kernel patch (0004-extcon-usbc-tusb320-drp-debounce) re-applies DRP once after tusb320_reset()
+		 * (which otherwise leaves MODE_PORT = follow the strap), debounces the transient DFP (host) resolutions
+		 * the base TUSB320's Try.SNK-less DRP toggle produces (kills the flap / spurious OTG-boost), and must
+		 * NOT re-apply MODE on detach (a MODE write per disconnect wedges the chip so it can't detect the next
+		 * attach).
+		 * Known limit:
+		 *  - Without Try.SNK, Try.SRC a passive dual-role host (some Windows/Mac/Linux native USB-C ports) can
+		 *    still stably resolve the meter as host (OTG) over C-to-C
+		 *  - A hardware-rev fix (Try.SNK, Try.SRC part, e.g. TUSB320L), not firmware.
+		 */
 		connector {
 			compatible = "usb-c-connector";
 			label = "USB-C";
@@ -445,12 +449,14 @@
 };
 
 /*
- * USB-1 OTG (DRP — Dual Role Port: host or device).
+ * USB-1 OTG controller (DRP-capable hardware; used as a fixed UFP/device by policy - see the connector node).
  *
  * VBUS/role detection architecture:
- *  - TUSB320 connector child node configures DRP mode via the typec framework. The kernel patch
- *    (0004-extcon-usbc-tusb320-reapply-port-type-after-reset) re-applies TUSB320_MODE_DRP after tusb320_reset() clears
- *    it at probe time.
+ *  - TUSB320 connector child node sets power-role="sink"/data-role="device". The kernel patch
+ *    (0004-extcon-usbc-tusb320-drp-debounce) re-applies that port type (MODE_UFP) once after tusb320_reset()
+ *    so the chip is a fixed sink/UFP - the meter always enumerates as a device, so any host becomes the source and
+ *    MTP works on every host/cable (a base-TUSB320 DRP has no Try.SNK and mis-resolves to host against passive
+ *    dual-role hosts like some Windows/Mac ports).
  *  - extcon = <&tusb320 &tusb320>: first phandle registers EXTCON_USB (VBUS/gadget) notifier; second registers
  *    EXTCON_USB_HOST (ID/host) notifier. A single phandle only registers the VBUS notifier — the host notifier is never
  *    registered, so extcon USB-HOST events are silently ignored by ci_hdrc.
@@ -468,8 +474,10 @@
 	dr_mode = "otg";
 	hnp-disable;
 	srp-disable;
+
 	/* Two phandles: [0] = EXTCON_USB (VBUS/gadget), [1] = EXTCON_USB_HOST (ID/host) */
 	extcon = <&tusb320>, <&tusb320>;
+
 	vbus-supply = <&usb_otg_en>;
 	disable-over-current;
 	status = "okay";
