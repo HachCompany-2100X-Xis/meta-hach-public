@@ -1,56 +1,36 @@
-If we link against a newer glibc 2.34 and then try and our LD_PRELOAD is run against a
-binary on a host with an older libc, we see symbol errors since in glibc 2.34, pthread 
-and dl are merged into libc itself.
+# Backport the pseudo openat2 fix without moving poky.
+#
+# Host GNU tar 1.35 traverses directories with the openat2() syscall. The pseudo shipped
+# with our poky baseline (1.9.0+git, SRCREV 0d292df6) does not wrap openat2, so it loses
+# track of the directory fd and every subsequent *at() call fails ("got *at() syscall for
+# unknown directory, fd N" / EFAULT / "Bad address"). This breaks do_package's tar-based
+# image->package copy (first seen on the ui recipe, but it hits any fresh do_package).
+#
+# The fix is entirely in pseudo's own source: poky scarthgap-5.0.16 bumped pseudo to
+# 1.9.3+git (SRCREV 9ab5135), which adds the openat2 wrapper + EFAULT return handling
+# (upstream commits be14bb7 "openat2: Add dummy wrapper", 472c897 "Avoid openat2 usage via
+# syscall", 899736e "Ensure SYS_openat2 is defined", 9ce8c09/125b020 EFAULT fixes).
+#
+# We pull just that pseudo revision here rather than bumping poky itself, because poky
+# 5.0.16 also bumps versions (sudo 1.9.15p5->1.9.17p1, cryptodev-linux 1.13->1.14, ...)
+# that break the version-pinned .bbappends in the locked NXP/variscite BSP (meta-imx),
+# which cannot be realigned without a whole new BSP release.
+#
+# Remove this bbappend once poky is updated to >= scarthgap-5.0.16.
 
-We need to use the older form of linking so use glibc binaries from an older release
-to force this. We only use minimal symbols from these anyway.
+# Prefer this layer's copy of older-glibc-symbols.patch (the 5.0.16 version, updated for
+# the 1.9.3 Makefile.in) over poky's baseline copy, which only applies to 1.9.0.
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
-pthread_atfork is problematic, particularly on arm so use the internal glibc routine
-it maps too. This was always present in the main libc from 2.3.2 onwards.
+SRCREV = "9ab513512d8b5180a430ae4fa738cb531154cdef"
+PV = "1.9.3+git"
 
-Yes this is horrible. Better solutions welcome.
+# These two patches were upstreamed into pseudo by 1.9.3 and would fail to re-apply.
+SRC_URI:remove = "file://0001-configure-Prune-PIE-flags.patch file://glibc238.patch"
 
-There is more info in the bug: [YOCTO #14521]
-
-Upstream-Status: Inappropriate [this patch is native and nativesdk]
-Signed-off-by: Richard Purdie <richard.purdie@linuxfoundation.org>
-
-Tweak library search order, make prebuilt lib ahead of recipe lib
-Signed-off-by: Hongxu Jia <hongxu.jia@windriver.com>
----
- Makefile.in       | 2 +-
- pseudo_wrappers.c | 5 ++++-
- 2 files changed, 5 insertions(+), 2 deletions(-)
-
-diff --git a/Makefile.in b/Makefile.in
---- a/Makefile.in
-+++ b/Makefile.in
-@@ -120,7 +120,7 @@ $(PSEUDODB): pseudodb.o $(SHOBJS) $(DBOBJS) pseudo_ipc.o | $(BIN)
- libpseudo: $(LIBPSEUDO)
- 
- $(LIBPSEUDO): $(WRAPOBJS) pseudo_client.o pseudo_client_scanf.o pseudo_ipc.o $(SHOBJS) | $(LIB)
--	$(CC) $(CFLAGS) $(CFLAGS_PSEUDO) -shared -o $(LIBPSEUDO) \
-+	$(CC) $(CFLAGS)  -Lprebuilt/$(shell uname -m)-linux/lib/ $(CFLAGS_PSEUDO) -shared -o $(LIBPSEUDO) \
- 		pseudo_client.o pseudo_client_scanf.o pseudo_ipc.o \
- 		$(WRAPOBJS) $(SHOBJS) $(LDFLAGS) $(CLIENT_LDFLAGS)
- 
-diff --git a/pseudo_wrappers.c b/pseudo_wrappers.c
---- a/pseudo_wrappers.c
-+++ b/pseudo_wrappers.c
-@@ -100,10 +100,13 @@ static void libpseudo_atfork_child(void)
- 	pseudo_mutex_holder = 0;
- }
- 
-+extern void *__dso_handle;
-+extern int __register_atfork (void (*) (void), void (*) (void), void (*) (void), void *);
-+
- static void
- _libpseudo_init(void) {
- 	if (!_libpseudo_initted)
--		pthread_atfork(NULL, NULL, libpseudo_atfork_child);
-+		__register_atfork (NULL, NULL, libpseudo_atfork_child, &__dso_handle == NULL ? NULL : __dso_handle);
- 
- 	pseudo_getlock();
- 	pseudo_antimagic();
--- 
-2.27.0
+# From 5.0.16 pseudo.inc: keep fakeroot setscene tasks from running before pseudo-native
+# and its runtime deps are in the sysroot (also clears the do_package_setscene useradd
+# warning seen during rebuilds).
+PSEUDO_SETSCENE_DEPS = ""
+PSEUDO_SETSCENE_DEPS:class-native = "sqlite3-native:do_populate_sysroot"
+do_populate_sysroot_setscene[depends] += "${PSEUDO_SETSCENE_DEPS}"
