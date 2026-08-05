@@ -1,0 +1,206 @@
+The USB-C port must run as DRP. A forced fixed sink (MODE_UFP) breaks C-to-C: the CC role negotiation never
+completes, so a native-C host never sources VBUS and nothing attaches (only A-to-C works, via the cable's captive Rp).
+DRP is required for C-to-C.
+
+The base TUSB320 has no Try.SNK & Try.SRC, so in DRP it toggles Rp/Rd and can momentarily resolve as DFP (host) even
+against a host, causing a connect/disconnect flap and, if committed, enabling OTG VBUS boost onto the host's live VBUS.
+
+Debounce the DFP (host) resolution: commit it only if still DFP after ~300 ms (a real downstream device holds Rd
+continuously; a toggle blip does not). UFP/sink and detach are applied immediately.
+
+tusb320_reset() writes MODE_PORT (follow the PORT-pin strap), re-apply the DT port type (DRP) once after reset.
+Crucially, do NOT re-apply MODE on detach: writing MODE to the TUSB320 on every disconnect wedges its CC state machine 
+so it stops detecting the next attach (works once, then dead until reboot).
+
+the attach-state and debounce diagnostics use pr_info/pr_warn with a "tusb320:" prefix so they are visible on the serial
+console.
+
+Known limitation:
+Without Try.SNK and Try.SRC a passive dual-role host (some Windows/Mac native USB-C ports) can still stably resolve the 
+meter as host (OTG) over C-to-C, that needs a Try.SNK/SRC-capable part (e.g. TUSB320L), not firmware.
+
+Signed-off-by: Devang Patel <dpatel@hach.com>
+---
+ drivers/extcon/extcon-usbc-tusb320.c | 100 ++++++++++++++++++++++++---
+ 1 file changed, 92 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/extcon/extcon-usbc-tusb320.c b/drivers/extcon/extcon-usbc-tusb320.c
+index 4d08c21..2d4007f 100644
+--- a/drivers/extcon/extcon-usbc-tusb320.c
++++ b/drivers/extcon/extcon-usbc-tusb320.c
+@@ -6,6 +6,8 @@
+  * Author: Michael Auchter <michael.auchter@ni.com>
+  */
+ 
++#define pr_fmt(fmt) "tusb320: " fmt
++
+ #include <linux/bitfield.h>
+ #include <linux/extcon-provider.h>
+ #include <linux/i2c.h>
+@@ -17,6 +19,7 @@
+ #include <linux/usb/typec.h>
+ #include <linux/usb/typec_altmode.h>
+ #include <linux/usb/role.h>
++#include <linux/workqueue.h>
+ 
+ #define TUSB320_REG8				0x8
+ #define TUSB320_REG8_CURRENT_MODE_ADVERTISE	GENMASK(7, 6)
+@@ -49,6 +52,16 @@
+ 
+ #define TUSB320L_REGA0_REVISION			0xa0
+ 
++/*
++ * DRP host-role debounce. The base TUSB320 has no Try.SNK, so in DRP it
++ * toggles Rp/Rd and can momentarily resolve as DFP (source) even when plugged
++ * into a host. Only commit that DFP (USB host) resolution after it has been
++ * stable this long: a real downstream device holds Rd continuously and passes,
++ * a DRP toggle blip does not - so a blip never switches us to host role or
++ * enables the OTG VBUS boost against a host's live VBUS.
++ */
++#define TUSB320_HOST_DEBOUNCE_MS		300
++
+ enum tusb320_attached_state {
+ 	TUSB320_ATTACHED_STATE_NONE,
+ 	TUSB320_ATTACHED_STATE_DFP,
+@@ -82,6 +95,7 @@ struct tusb320_priv {
+ 	enum typec_pwr_opmode pwr_opmode;
+ 	struct fwnode_handle *connector_fwnode;
+ 	struct usb_role_switch *role_sw;
++	struct delayed_work debounce_work;
+ };
+ 
+ static const char * const tusb_attached_states[] = {
+@@ -256,7 +270,7 @@ static void tusb320_extcon_irq_handler(struct tusb320_priv *priv, u8 reg)
+ 	state = FIELD_GET(TUSB320_REG9_ATTACHED_STATE, reg);
+ 	polarity = !!(reg & TUSB320_REG9_CABLE_DIRECTION);
+ 
+-	dev_dbg(priv->dev, "attached state: %s, polarity: %d\n",
++	pr_info("attached state: %s, polarity: %d\n",
+ 		tusb_attached_states[state], polarity);
+ 
+ 	extcon_set_state(priv->edev, EXTCON_USB,
+@@ -370,6 +384,44 @@ static void tusb320_typec_irq_handler(struct tusb320_priv *priv, u8 reg9)
+ 		typec_set_pwr_opmode(port, TYPEC_PWR_MODE_USB);
+ }
+ 
++static void tusb320_apply_state(struct tusb320_priv *priv, unsigned int reg)
++{
++	tusb320_extcon_irq_handler(priv, reg);
++
++	/*
++	 * Type-C support is optional. Only call the Type-C handler if a
++	 * port had been registered previously.
++	 */
++	if (priv->port)
++		tusb320_typec_irq_handler(priv, reg);
++}
++
++static void tusb320_debounce_work(struct work_struct *work)
++{
++	struct tusb320_priv *priv =
++		container_of(work, struct tusb320_priv, debounce_work.work);
++	unsigned int reg;
++
++	/*
++	 * Re-read the live state; only commit the host role if the DFP (source)
++	 * resolution is still present after the debounce. A transient DRP-toggle
++	 * blip against a host has moved on by now and is dropped here.
++	 */
++	if (regmap_read(priv->regmap, TUSB320_REG9, &reg)) {
++		pr_err("debounce: i2c read failed\n");
++		return;
++	}
++
++	if (FIELD_GET(TUSB320_REG9_ATTACHED_STATE, reg) !=
++	    TUSB320_ATTACHED_STATE_DFP) {
++		pr_info("debounce: DFP resolution not stable, dropped\n");
++		return;
++	}
++
++	pr_info("debounce: DFP stable, committing host role\n");
++	tusb320_apply_state(priv, reg);
++}
++
+ static irqreturn_t tusb320_state_update_handler(struct tusb320_priv *priv,
+ 						bool force_update)
+ {
+@@ -383,16 +435,26 @@ static irqreturn_t tusb320_state_update_handler(struct tusb320_priv *priv,
+ 	if (!force_update && !(reg & TUSB320_REG9_INTERRUPT_STATUS))
+ 		return IRQ_NONE;
+ 
+-	tusb320_extcon_irq_handler(priv, reg);
++	/* Clear the interrupt now so the chip can flag the next change. */
++	regmap_write(priv->regmap, TUSB320_REG9, reg);
+ 
+ 	/*
+-	 * Type-C support is optional. Only call the Type-C handler if a
+-	 * port had been registered previously.
++	 * Debounce a DFP (USB host) resolution - defer committing it. Any other
++	 * state is applied immediately and cancels a pending host commit. The
++	 * probe-time force_update path is always applied immediately.
+ 	 */
+-	if (priv->port)
+-		tusb320_typec_irq_handler(priv, reg);
++	if (!force_update &&
++	    FIELD_GET(TUSB320_REG9_ATTACHED_STATE, reg) ==
++		    TUSB320_ATTACHED_STATE_DFP) {
++		pr_info("DFP seen, debouncing host role for %u ms\n",
++			TUSB320_HOST_DEBOUNCE_MS);
++		mod_delayed_work(system_wq, &priv->debounce_work,
++				 msecs_to_jiffies(TUSB320_HOST_DEBOUNCE_MS));
++		return IRQ_HANDLED;
++	}
+ 
+-	regmap_write(priv->regmap, TUSB320_REG9, reg);
++	cancel_delayed_work(&priv->debounce_work);
++	tusb320_apply_state(priv, reg);
+ 
+ 	return IRQ_HANDLED;
+ }
+@@ -561,13 +623,34 @@ static int tusb320_probe(struct i2c_client *client)
+ 	ret = tusb320_reset(priv);
+ 	if (ret)
+ 		dev_warn(priv->dev, "failed to reset chip: %d\n", ret);
+-	else
++	else {
+ 		/*
+ 		 * State and polarity might change after a reset, so update
+ 		 * them again and make sure the interrupt status bit is cleared.
+ 		 */
+ 		tusb320_state_update_handler(priv, true);
+ 
++		/*
++		 * tusb320_reset() writes TUSB320_MODE_PORT (follow the PORT-pin
++		 * strap) to REG 0x0A, overwriting the DT mode. Re-apply the
++		 * DT-configured port type (DRP) here so the chip runs as DRP.
++		 * Do NOT re-apply on detach: writing MODE to the TUSB320 on
++		 * every disconnect wedges its CC state machine so it stops
++		 * detecting the next attach (works once, then dead until reboot).
++		 */
++		if (priv->port) {
++			ret = tusb320_port_type_set(priv->port, priv->port_type);
++			if (ret == -EBUSY)
++				pr_info("port type restore deferred (cable attached at boot)\n");
++			else if (ret)
++				pr_warn("failed to restore port type: %d\n", ret);
++			else
++				tusb320_state_update_handler(priv, true);
++		}
++	}
++
++	INIT_DELAYED_WORK(&priv->debounce_work, tusb320_debounce_work);
++
+ 	ret = devm_request_threaded_irq(priv->dev, client->irq, NULL,
+ 					tusb320_irq_handler,
+ 					IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
+@@ -582,6 +665,7 @@ static void tusb320_remove(struct i2c_client *client)
+ {
+ 	struct tusb320_priv *priv = i2c_get_clientdata(client);
+ 
++	cancel_delayed_work_sync(&priv->debounce_work);
+ 	tusb320_typec_remove(priv);
+ }
+ 
+-- 
+2.53.0
+

@@ -28,10 +28,11 @@ S = "${WORKDIR}/git"
 
 inherit pkgconfig
 
+# mtp-setup.sh is a bash script (uses [[ ]], functions, strict mode).
+RDEPENDS:${PN} += "bash"
+
 # Set up USB PID per product
-# TODO: Assign a unique USB PID for the r2503/Blackjack product via Hach USB VID/PID registry.
-# Using r1701 PID (0x025C) as placeholder until a dedicated PID is assigned.
-USB_PID = "0x025C"
+USB_PID = "0x025D"
 
 # Enable syslog log prints
 TARGET_CFLAGS += "-DUSE_SYSLOG"
