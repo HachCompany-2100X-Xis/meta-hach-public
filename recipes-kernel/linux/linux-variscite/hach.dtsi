@@ -270,12 +270,11 @@
 	clock-frequency = <400000>;
 	status = "okay";
 
-	// Refer - https://www.kernel.org/doc/Documentation/devicetree/bindings/power/supply/bq25890.txt
+	// Refer - Documentation/devicetree/bindings/power/supply/ti,bq25890.yaml in the kernel source.
 	batteryCharger: bq25890@6a {
 		compatible = "ti,bq25890";
 		reg = <0x6a>;
 
-		// The INT pin sends active low, 256-µs pulse to host to report charger device status and fault.
 		pinctrl-names = "default";
 		pinctrl-0 = <&pinctrl_charger_irq>;
 		interrupt-parent = <&gpio4>;
@@ -287,8 +286,8 @@
 		// maximum charging current (in uA) - 1024 mA
 		ti,charge-current = <1024000>;
 
-		// charge will be terminated when current in constant-voltage phase drops below this value (in uA) - 256 mA
-		ti,termination-current = <256000>;
+		// Charge terminates when the constant-voltage phase current drops below this value (in uA) - 128 mA.
+		ti,termination-current = <128000>;
 
 		// maximum charge current during precharge phase (in uA)
 		ti,precharge-current = <128000>;
@@ -302,17 +301,6 @@
 
 		// maximum allowed current draw in boost mode (in uA) - 1.2 A
 		ti,boost-max-current = <1200000>;
-
-		// charge timer in hours: 5,8,12 and 20 - 8 hours
-		ti,charge-timer= <8>;
-
-		// IR Compensation Resistor Setting (uOhm) - 0mOhm
-		ti,compensation-resistor= <00000>;
-
-		//IR Compensation Voltage Clamp (uV) - 96mV
-		ti,compensation-voltage= <96000>;
-
-		/* Below three settings are Optional properties */
 
 		// if present boost mode frequency will be 500kHz, otherwise 1.5MHz, we want 1.5 MHZ so disable it
 		//ti,boost-low-freq;
