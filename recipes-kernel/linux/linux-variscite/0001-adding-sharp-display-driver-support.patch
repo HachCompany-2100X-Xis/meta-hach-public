@@ -41,7 +41,7 @@ new file mode 100644
 index 000000000000..17a08feb32fd
 --- /dev/null
 +++ b/drivers/video/fbdev/mipdisplay-3-2-inch.c
-@@ -0,0 +1,3208 @@
+@@ -0,0 +1,3222 @@
 +/*
 + * mipdisplay-3-2-inch.c -- framebuffer driver for Sharp Memory-in-Pixel
 + *                          3.2" LS032B7DD02 / LS027B7DH01 display
@@ -61,7 +61,8 @@ index 000000000000..17a08feb32fd
 +#include <linux/uaccess.h>
 +#include <linux/fb.h>
 +#include <linux/spi/spi.h>
-+#include <linux/kthread.h>
++#include <linux/workqueue.h>
++#include <linux/jiffies.h>
 +#include <linux/delay.h>
 +#include <linux/gpio/consumer.h>
 +#include <linux/platform_device.h>
@@ -84,6 +85,9 @@ index 000000000000..17a08feb32fd
 +
 +#define HIGH 1
 +#define LOW 0
++
++#define EXTCOMIN_HIGH_MS 100
++#define EXTCOMIN_LOW_MS 900
 +
 +// 42 Bytes Columns and 536 Rows = 336 x 536 bits display
 +const __u8
@@ -2787,7 +2791,8 @@ index 000000000000..17a08feb32fd
 +struct mipdisplay_par {
 +	struct spi_device *spi;
 +	struct fb_info *info;
-+	struct task_struct *task;
++	struct delayed_work extcomin_work;
++	bool extcomin_state;
 +	__u8 *videomem;
 +	__u8 *spi_xfer_buf;
 +	struct gpio_desc *disp_gpio;
@@ -2833,18 +2838,18 @@ index 000000000000..17a08feb32fd
 +	return bitrev16(value) >> 6;
 +}
 +
-+static int mipdisplay_toggle_extcomin_sig(void *arg)
++static void mipdisplay_extcomin_work(struct work_struct *work)
 +{
-+	struct mipdisplay_par *par = (struct mipdisplay_par *)arg;
++	struct mipdisplay_par *par = container_of(to_delayed_work(work),
++						   struct mipdisplay_par,
++						   extcomin_work);
++	unsigned int next_delay_ms;
 +
-+	while (!kthread_should_stop()) {
-+		gpiod_set_value(par->extcomin_gpio, HIGH);
-+		msleep(100);
-+		gpiod_set_value(par->extcomin_gpio, LOW);
-+		msleep(900);
-+	};
++	par->extcomin_state = !par->extcomin_state;
++	gpiod_set_value(par->extcomin_gpio, par->extcomin_state);
 +
-+	return 0;
++	next_delay_ms = par->extcomin_state ? EXTCOMIN_HIGH_MS : EXTCOMIN_LOW_MS;
++	schedule_delayed_work(&par->extcomin_work, msecs_to_jiffies(next_delay_ms));
 +}
 +
 +static int mipdisplay_On(struct mipdisplay_par *par)
@@ -2852,24 +2857,17 @@ index 000000000000..17a08feb32fd
 +	gpiod_set_value(par->disp_gpio, HIGH);
 +	usleep_range(PWRUP_DISP_DELAY_USEC, PWRUP_DISP_DELAY_USEC + 10);
 +
++	par->extcomin_state = true;
 +	gpiod_set_value(par->extcomin_gpio, HIGH);
 +	usleep_range(PWRUP_DISP_DELAY_USEC, PWRUP_DISP_DELAY_USEC + 10);
-+
-+	par->task = kthread_run(mipdisplay_toggle_extcomin_sig, par, "EXTCOMIN_kthrd");
-+	if (IS_ERR(par->task)) {
-+		pr_err(KERN_ERR
-+		       "%s - Failed to create kthread to toggle EXTCOMIN signal!\n",
-+		       __func__);
-+		return PTR_ERR(par->task);
-+	}
++	schedule_delayed_work(&par->extcomin_work, msecs_to_jiffies(EXTCOMIN_HIGH_MS));
 +
 +	return 0;
 +}
 +
 +static void mipdisplay_Off(struct mipdisplay_par *par)
 +{
-+	if (par->task)
-+		kthread_stop(par->task);
++	cancel_delayed_work_sync(&par->extcomin_work);
 +
 +	gpiod_set_value(par->extcomin_gpio, LOW);
 +	gpiod_set_value(par->disp_gpio, LOW);
@@ -3127,6 +3125,8 @@ index 000000000000..17a08feb32fd
 +	gpiod_set_consumer_name(privdata->disp_gpio, "SER_LCD_ON_OFF");
 +	gpiod_set_consumer_name(privdata->extcomin_gpio, "SER_LCD_EXTCOM");
 +
++	INIT_DELAYED_WORK(&privdata->extcomin_work, mipdisplay_extcomin_work);
++
 +	ret = mipdisplay_On(privdata);
 +	if (ret < 0) {
 +		dev_err(dev, "Failed to turn on display!\n");
@@ -3195,20 +3195,34 @@ index 000000000000..17a08feb32fd
 +#ifdef CONFIG_PM_SLEEP
 +static int mipdisplay_suspend(struct device *dev)
 +{
-+	/*
-+	struct mipdisplay_par *par;
-+	struct spi_device *spi = to_spi_device(dev);
-+	par = (struct mipdisplay_par *)spi_get_drvdata(spi);
-+	*/
 +	struct mipdisplay_par *par = dev_get_drvdata(dev);
-+	while (par->oktosleep) {
++
++	while (par->oktosleep)
 +		msleep(10);
-+	}
++
++	/* Drive DISP/EXTCOMIN low, otherwise these lines backfeed the
++	 * display's 5V rail through its input protection diodes once the
++	 * regulator supplying it is switched off.
++	 */
++	mipdisplay_Off(par);
++
 +	return 0;
 +}
 +
 +static int mipdisplay_resume(struct device *dev)
 +{
++	struct mipdisplay_par *par = dev_get_drvdata(dev);
++	int ret;
++
++	ret = mipdisplay_On(par);
++	if (ret < 0) {
++		dev_err(dev, "%s: Failed to turn display back on, return code # %d\n", __func__, ret);
++		return ret;
++	}
++
++	/* Pixel memory is lost while the panel was unpowered, force a full redraw */
++	mipdisplay_invalidate(par->info, -1, 0);
++
 +	return 0;
 +}
 +
