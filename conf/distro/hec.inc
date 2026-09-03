@@ -96,6 +96,7 @@ TOOLCHAIN_HOST_TASK:append = " \
     \
     nativesdk-python3 \
     nativesdk-python3-openpyxl \
+    nativesdk-python3-protobuf \
 "
 
 # Bitbake command line variables to allow CI to control the build parameters.
