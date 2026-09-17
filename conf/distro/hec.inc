@@ -99,6 +99,15 @@ TOOLCHAIN_HOST_TASK:append = " \
     nativesdk-python3-protobuf \
 "
 
+# SBOM (Software Bill of Materials) generation [https://github.com/HachCompany-Common/meta-cyclonedx/tree/scarthgap]
+# Minimal config: https://github.com/HachCompany-Common/meta-cyclonedx/tree/scarthgap#minimal-configuration-example
+INHERIT += "cyclonedx-export"
+CYCLONEDX_SPEC_VERSION = "1.6"
+CYCLONEDX_RUNTIME_PACKAGES_ONLY = "1"
+CYCLONEDX_ADD_COMPONENT_SCOPES = "0"
+CYCLONEDX_ADD_VULN_TIMESTAMPS = "0"
+CYCLONEDX_ADD_COMPONENT_LICENSES = "0"
+
 # Bitbake command line variables to allow CI to control the build parameters.
 BLOGIC_BRANCH ??= "develop"
 BLOGIC_COMMIT ??= "${AUTOREV}"
