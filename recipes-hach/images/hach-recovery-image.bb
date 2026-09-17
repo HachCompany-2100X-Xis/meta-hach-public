@@ -66,4 +66,8 @@ IMAGE_INSTALL:append = " tar"
 # instead use the local.conf supplied version and build number so things are more clear.
 IMAGE_VERSION_SUFFIX = "-${IMAGE_VERSION}.${IMAGE_BUILD_NUMBER}"
 
+# Skipping the export also avoids colliding with hach-image over the shared cyclonedx-export deploy directory.
+ROOTFS_POSTUNINSTALL_COMMAND:remove = "do_export_cyclonedx;"
+do_deploy_cyclonedx[dirs] = "${CYCLONEDX_TMP_EXPORT_DIR}"
+
 COMPATIBLE_MACHINE = "(mx6-nxp-bsp|mx7-nxp-bsp|mx8-nxp-bsp|mx9-nxp-bsp|${MACHINE})"
