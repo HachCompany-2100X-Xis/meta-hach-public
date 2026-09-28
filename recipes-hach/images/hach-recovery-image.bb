@@ -17,12 +17,12 @@ VAR_RECOVERY_DEPENDS:mx7-nxp-bsp = "${VAR_RECOVERY_DEPENDS_IMX6_7}"
 VAR_RECOVERY_DEPENDS:mx8-nxp-bsp = "${VAR_RECOVERY_DEPENDS_IMX8_9}"
 VAR_RECOVERY_DEPENDS:mx9-nxp-bsp = "${VAR_RECOVERY_DEPENDS_IMX8_9}"
 
+# NAND artifacts are absent because hec.inc sets UBOOT_CONFIG = "sd" (eMMC-only SoM), and var-recovery.bbclass
+# bb.fatal()s on any listed file it cannot find.
 VAR_RECOVERY_IMAGES_IMX6_7 = " \
     ${IMAGE_BOOT_FILES} \
-    SPL-nand \
     SPL-sd \
     u-boot.img-sd \
-    u-boot.img-nand \
 "
 
 VAR_RECOVERY_IMAGES_IMX8_9 = "imx-boot"
@@ -36,25 +36,8 @@ VAR_RECOVERY_IMAGES:mx9-nxp-bsp = "${VAR_RECOVERY_DEPENDS_IMX8_9}"
 # The file must then be renamed to follow the install_yocto.sh standard name.
 VAR_RECOVERY_IMAGE_RENAME[imx-boot] = "imx-boot-sd.bin"
 
-# set the root password to "hach123"
-PASSWORD = "\$5\$GkztQHVEBjUem48j\$6no/usSvMi3dMZldtw96gVNJmT2/9cHy/SkMlgHZvZ8"
-inherit extrausers
-EXTRA_USERS_PARAMS = "\
-    usermod -p '${PASSWORD}' root; \
-"
-
 # Use the var-recovery bbclass
 inherit var-recovery
-
-# Install Android files for mx8 machines
-IMAGE_INSTALL:append:mx8-nxp-bsp = " \
-    ${@bb.utils.contains('DISTRO', 'fsl-imx-xwayland', 'var-install-android', '', d)} \
-"
-
-# Install Android files for var-som-mx6
-IMAGE_INSTALL:append:var-som-mx6 = " \
-    ${@bb.utils.contains('DISTRO', 'fsl-imx-xwayland', 'var-install-android', '', d)} \
-"
 
 # var-recovery can install to NAND, but it is too big to be installed on NAND
 IMAGE_FSTYPES:remove = " ubi multiubi"

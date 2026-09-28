@@ -6,8 +6,6 @@ SRC_URI = "git://github.com/HachCompany-HQSeries/easyloggingpp.git;protocol=http
 PV = "9.97.1+git${SRCPV}"
 SRCREV = "666795089718122de1ebf08ebd1c10e7814cadfe"
 
-S = "${WORKDIR}/git"
-
 inherit cmake
 
 CXXFLAGS:append = " \
@@ -18,3 +16,6 @@ CXXFLAGS:append = " \
 
 # Build the static lib so we can link with other recipes
 EXTRA_OECMAKE = "-Dbuild_static_lib=on"
+
+# Sources declare cmake_minimum_required(VERSION 2.8.7); CMake 4 removed support for < 3.5.
+EXTRA_OECMAKE += "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"

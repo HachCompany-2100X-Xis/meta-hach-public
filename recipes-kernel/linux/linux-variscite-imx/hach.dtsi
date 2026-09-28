@@ -30,9 +30,9 @@
 		compatible = "gpio-matrix-keypad";
 
 		col-gpios = <
-			&gpio2  8 GPIO_ACTIVE_LOW
-			&gpio2  9 GPIO_ACTIVE_LOW
-			&gpio2 10 GPIO_ACTIVE_LOW
+			&gpio2  8 GPIO_ACTIVE_HIGH
+			&gpio2  9 GPIO_ACTIVE_HIGH
+			&gpio2 10 GPIO_ACTIVE_HIGH
 		>;
 		row-gpios = <
 			&gpio2 11 GPIO_ACTIVE_HIGH
@@ -63,7 +63,13 @@
 			MATRIX_KEY(2,   2,  KEY_END)
 		>;
 
-		//drive-inactive-cols;
+		/*
+		 * Mandatory on this board: without it the driver parks inactive columns as inputs, and the external
+		 * pull-up floats them to 3V3. A press on an unscanned column then reaches the row as,
+		 * 3.3 * RCV_PD_RES/(DRV_PU_RES + RCV_PD_RES) = ~2.56V, above VIH, so it reads as pressed, ghosting and
+		 * wrong key codes.
+		 */
+		drive-inactive-cols;
 
 		debounce-delay-ms = <10>;
 		col-scan-delay-us = <100>;
@@ -255,10 +261,13 @@
 		wakeup-source;
 
 		/*
-		 * Enable propery below if the watchdog functionality of RTC is needed
-		 * This will make the driver to register the watchdog device.
+		 * Do NOT add "reset-source"
+		 * We need the alarm, not the watchdog: on PCF2131 the watchdog output shares the INT A pin, so
+		 * pcf2127_watchdog_init() masks AIE in INT_A_MASK1 when registering the watchdog, that silently kills
+		 * the alarm interrupt and wakeup on this very line. Leaving it out keeps probe's INT_A_MASK1/2 = 0
+		 * (all sources enabled).
 		 */
-		//enable-watchdog;
+		 // reset-source;
 		status = "okay";
 	};
 };
@@ -270,7 +279,7 @@
 	clock-frequency = <400000>;
 	status = "okay";
 
-	// Refer - Documentation/devicetree/bindings/power/supply/ti,bq25890.yaml in the kernel source.
+	// Refer - Documentation/devicetree/bindings/power/supply/bq25890.yaml in the kernel source.
 	batteryCharger: bq25890@6a {
 		compatible = "ti,bq25890";
 		reg = <0x6a>;
@@ -296,10 +305,13 @@
 		// minimum-sys-voltage setting (in uV) - 3.0 VDC
 		ti,minimum-sys-voltage = <3000000>;
 
-		// VBUS voltage level in boost mode (in uV) - 5 VDC
+		// VBUS voltage level in boost mode (in uV). BOOSTV is a 4550mV + n*64mV range, so this floors to the
+		// 4998mV step - there is no exact 5000mV code.
 		ti,boost-voltage = <5000000>;
 
-		// maximum allowed current draw in boost mode (in uA) - 1.2 A
+		// Maximum allowed current draw in boost mode (in uA). BOOSTI is a lookup table
+		// {500,700,1100,1300,1600,1800,2100,2400}mA and the driver floors, so this programs 1.1 A, not 1.2 A.
+		// Confirmed on target: REG0A = 0x72 -> BOOST_LIM = 2. Use 1300000 if 1.2 A was the real requirement.
 		ti,boost-max-current = <1200000>;
 
 		// if present boost mode frequency will be 500kHz, otherwise 1.5MHz, we want 1.5 MHZ so disable it
@@ -313,7 +325,7 @@
 		// omitted, the default setting will be used (120 degrees)
 		ti,thermal-regulation-threshold = <120>;
 
-		/* Keep it here to avoid ERROR: Properties must precede subnodes */
+		// Keep it here to avoid ERROR: Properties must precede subnodes
 		status = "okay";
 
 		// BQ25890 registers a "usb_otg_vbus" regulator with of_match="usb-otg-vbus". This child node provides a
@@ -545,13 +557,6 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&pinctrl_adc1>;
 	vref-supply = <&reg_module_3v3_avdd>;
-
-	/*
-	 * Require vf610_adc.c, Line:527 (vf610_adc_iio_channels[]) change
-	 * to 2 channels for Hach products since we only use IN0 and IN2.
-	 */
-	// num-channels = <2>;
-	num-channels = <3>;  /* highest used channel (2) + 1 */
 
 	status = "okay";
 };
