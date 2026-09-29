@@ -3,7 +3,7 @@
 # Installs Yocto to NAND/eMMC
 set -e
 
-. /usr/bin/echos.sh
+. /usr/sbin/echos.sh
 
 readonly TARBALL_BASENAME="rootfs"
 readonly TARBALL_FMT="tar.zst"
@@ -220,15 +220,14 @@ delete_emmc()
 	echo
 	blue_underlined_bold_echo "Deleting current partitions"
 
-	for ((i=0; i<=10; i++))
+	umount ${node}${part}* 2>/dev/null || true
+
+	for ((i=0; i<=16; i++))
 	do
 		if [[ -e ${node}${part}${i} ]] ; then
-			dd if=/dev/zero of=${node}${part}${i} bs=1024 count=1024 2> /dev/null || true
+			dd if=/dev/zero of=${node}${part}${i} bs=1M count=1 2> /dev/null || true
 		fi
 	done
-	sync
-
-	((echo d; echo 1; echo d; echo 2; echo d; echo 3; echo d; echo w) | fdisk $node &> /dev/null) || true
 	sync
 
 	dd if=/dev/zero of=$node bs=1M count=4
@@ -591,7 +590,10 @@ fi
 
 # Hach: Do we need to check for CODEC & WIFI_MOD? Our custom Variscite SOM part is non-wireless and may not have CODEC.
 CODEC=`detect_codec_chip`
-WIFI_MOD=`detect_wifi_module`
+WIFI_MOD=""
+if [[ $BOARD == *6ul* ]] ; then
+	WIFI_MOD=`detect_wifi_module`
+fi
 
 while getopts :b:r:v:mu OPTION;
 do
@@ -687,16 +689,12 @@ if [[ $BOARD == *6ul* ]] ; then
 	if [[ $MX6UL_MMC0_DEV == "sd" ]] ; then
 		mx6ul_mmc0_dev="sd-card"
 	elif [[ $MX6UL_MMC0_DEV == "wifi" ]] ; then
-		if [[ $som == "var-dart" ]]; then
-			if [[ $WIFI_MOD == "n/a" ]]; then
-				echo "Error: SOM does not have wifi assembled, but the argument '-v wifi' was passed"
-				usage
-				exit 1
-			else
-				mx6ul_mmc0_dev="wifi-$WIFI_MOD"
-			fi
+		if [[ $WIFI_MOD == "n/a" ]]; then
+			echo "Error: SOM does not have wifi assembled, but the argument '-v wifi' was passed"
+			usage
+			exit 1
 		else
-			mx6ul_mmc0_dev="wifi"
+			mx6ul_mmc0_dev="wifi-$WIFI_MOD"
 		fi
 	fi
 fi

@@ -19,19 +19,12 @@ IMAGE_FEATURES += " \
     bash-completion-pkgs \
     tools-debug \
 "
-IMAGE_FEATURES:remove = " \
-    serial-autologin-root \
-    empty-root-password \
-    allow-empty-password \
-"
 
 IMAGE_INSTALL += " \
     u-boot-variscite \
 "
 
-# NOTE for eMMC part use.
-# https://dev.variscite.com/dart-6ul/mx6ul-yocto-scarthgap-6.6.52_2.2.0-v1.1/yocto-common-errors/#ubi-size-is-too-small-max_leb_cnt-too-low
-#
+# Its eMMC SKU i.MX6ULL SOM
 IMAGE_FSTYPES:remove = "ubi multiubi"
 
 systemd_disable_vt () {

@@ -143,7 +143,6 @@ main(){
                     return 1
                 else
                     WDIR="$2"
-                    echo -e "WDIR: ${CY}${WDIR}${CE}"
                 fi
                 shift
                 ;;
@@ -172,10 +171,16 @@ main(){
         echo -e "${CW}MACHINE_NAME${CE}:${TB}${CG}${PROJECT_NAME}-hw${CE}"
     fi
 
-    # NOTE: WDIR will be set during Docker Run command so this WDIR will be always set, override if not set for i.MX6ULL
+    #
+    #   1. ${BASH_SOURCE[0]} is whatever you typed, ie. the 'export' symlink at the tree root.
+    #   2. 'readlink -f' follows it to the real file: <WDIR>/sources/meta-hach-public/buildconf/export
+    #   3. '%/sources/*' strips from '/sources/' onward, which leaves <WDIR>.
+    #
     if [ -z "${WDIR}" ]; then
-        WDIR="/opt/hachdev/buildsystem/hec/var-imx6ul"
+        WDIR="$(readlink -f "${BASH_SOURCE[0]}")"
+        WDIR="${WDIR%/sources/*}"
     fi
+    echo -e "${CW}WDIR:${CE}${TB}${TB}${CG}${WDIR}${CE}"
 
     # Use different directories for target build vs QEMU to keep build trees isolated. 
     BUILDDIR="${WDIR}/build-target"
@@ -200,12 +205,12 @@ main(){
     fi
 
     FIRST_TIME=0
-    cd ${WDIR}/sources/poky
+    cd ${WDIR}/sources/openembedded-core
     if [ ! -f ${BUILDDIR}/conf/local.conf ]; then
         FIRST_TIME=1
     fi
 
-    # Source Poky Yocto Oe-Init script.
+    # Source OE-Core Oe-Init script. It locates bitbake at ../bitbake in this split layout.
     . ./oe-init-build-env ${BUILDDIR} >/dev/null
 
 
