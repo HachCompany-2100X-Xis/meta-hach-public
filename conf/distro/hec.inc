@@ -106,7 +106,7 @@ CYCLONEDX_EXPORT_VEX = "vex.json"
 
 # These are static or header-only, so they produce no rootfs package and CYCLONEDX_RUNTIME_PACKAGES_ONLY drops them,
 # even though their code is linked into the shipped blogic binary. googletest is deliberately absent (test-only).
-CYCLONEDX_EXTRA_RUNTIME_RECIPES = "magic_enum sqlitecpp qpcpp valijson etl"
+CYCLONEDX_EXTRA_RUNTIME_RECIPES = "magic_enum sqlitecpp valijson etl"
 
 # Still uncovered: simdjson and json_struct are vendored under hec_fw/*/3rd_party with no recipe, so Yocto cannot see
 # them. Closing that needs CYCLONEDX_EXTRA_BOM_FILES from a recipe-generated document.
