@@ -1,8 +1,28 @@
+From cd3debbe8b6473050a3f35abd80c26b8fa02884e Mon Sep 17 00:00:00 2001
+From: Hach Company <noreply@hach.com>
+Date: Sat, 26 Sep 2026 15:23:54 -0600
+Subject: [PATCH] video: fbdev: add Sharp LS032B7DD02 MIP monochrome LCD driver
+
+Add FB_LS0XXB7DXXX, an SPI framebuffer driver for the Sharp LS027B7DH01 /
+LS032B7DD02 3.2" memory-in-pixel monochrome panels used by Hach products.
+
+The panel is 1 bpp (FB_VISUAL_MONO10) and is driven over SPI with deferred
+IO, so neither the i.MX eLCDIF path nor any truecolor framebuffer consumer
+(psplash, u-boot's CONFIG_VIDEO) can render to it.
+
+Upstream-Status: Inappropriate [product specific]
+---
+ drivers/video/fbdev/Kconfig               |   14 +
+ drivers/video/fbdev/Makefile              |    3 +
+ drivers/video/fbdev/mipdisplay-3-2-inch.c | 3223 +++++++++++++++++++++
+ 3 files changed, 3240 insertions(+)
+ create mode 100644 drivers/video/fbdev/mipdisplay-3-2-inch.c
+
 diff --git a/drivers/video/fbdev/Kconfig b/drivers/video/fbdev/Kconfig
-index f4b9d05bf7fb..3740e8d0de3e 100644
+index 4adf11daf19e..227337532090 100644
 --- a/drivers/video/fbdev/Kconfig
 +++ b/drivers/video/fbdev/Kconfig
-@@ -1962,6 +1962,20 @@ config FB_SM712
+@@ -1833,6 +1833,20 @@ config FB_SM712
  	  called sm712fb. If you want to compile it as a module, say M
  	  here and read <file:Documentation/kbuild/modules.rst>.
  
@@ -11,7 +31,7 @@ index f4b9d05bf7fb..3740e8d0de3e 100644
 +    depends on FB
 +    depends on SPI && OF
 +    depends on GPIOLIB
-+    select FB_SYS_FOPS
++    select FB_SYSMEM_FOPS
 +    select FB_SYS_FILLRECT
 +    select FB_SYS_COPYAREA
 +    select FB_SYS_IMAGEBLIT
@@ -24,10 +44,10 @@ index f4b9d05bf7fb..3740e8d0de3e 100644
  source "drivers/video/fbdev/omap2/Kconfig"
  source "drivers/video/fbdev/mmp/Kconfig"
 diff --git a/drivers/video/fbdev/Makefile b/drivers/video/fbdev/Makefile
-index 7c83162da1c0..cb35dc1750b9 100644
+index 41088379e218..8a76c94dea17 100644
 --- a/drivers/video/fbdev/Makefile
 +++ b/drivers/video/fbdev/Makefile
-@@ -128,5 +128,8 @@ obj-$(CONFIG_FB_MXS)		  += mxsfb.o
+@@ -126,5 +126,8 @@ obj-$(CONFIG_FB_MXS)		  += mxsfb.o
  obj-$(CONFIG_FB_SSD1307)	  += ssd1307fb.o
  obj-$(CONFIG_FB_SIMPLE)           += simplefb.o
  
@@ -38,10 +58,10 @@ index 7c83162da1c0..cb35dc1750b9 100644
  obj-$(CONFIG_FB_VIRTUAL)          += vfb.o
 diff --git a/drivers/video/fbdev/mipdisplay-3-2-inch.c b/drivers/video/fbdev/mipdisplay-3-2-inch.c
 new file mode 100644
-index 000000000000..17a08feb32fd
+index 000000000000..a15900743652
 --- /dev/null
 +++ b/drivers/video/fbdev/mipdisplay-3-2-inch.c
-@@ -0,0 +1,3222 @@
+@@ -0,0 +1,3223 @@
 +/*
 + * mipdisplay-3-2-inch.c -- framebuffer driver for Sharp Memory-in-Pixel
 + *                          3.2" LS032B7DD02 / LS027B7DH01 display
@@ -72,6 +92,7 @@ index 000000000000..17a08feb32fd
 +#include <linux/io.h>
 +#include <linux/bitrev.h>
 +#include <linux/minmax.h>
++#include <linux/vmalloc.h>
 +
 +#define WIDTH 336
 +#define HEIGHT 536
@@ -2960,7 +2981,7 @@ index 000000000000..17a08feb32fd
 +
 +	/* walk the written page list and find out the memory change in lines */
 +	list_for_each_entry(pageref, pagelist, list) {
-+		index = pageref->page->index << PAGE_SHIFT;
++		index = pageref->offset;
 +		y_low = index / info->fix.line_length;
 +		y_high = (index + PAGE_SIZE - 1) / info->fix.line_length;
 +		if (y_high > info->var.yres - 1)

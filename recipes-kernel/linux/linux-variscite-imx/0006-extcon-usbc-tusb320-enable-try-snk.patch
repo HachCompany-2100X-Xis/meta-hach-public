@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Devang Patel <dpatel@hach.com>
+Date: Sun, 28 Sep 2026 12:00:00 -0600
+Subject: [PATCH] extcon: usbc-tusb320: honour try-power-role on the TUSB320L
+
+A C-to-C cable to a PC never enumerates the meter. Both ends are dual role, both
+toggle Rp/Rd, and nothing makes our end give way, so the port can settle with the
+meter as DFP. The host then never sources VBUS and the gadget never sees a reset
+(UDC stays at "powered", current_speed "UNKNOWN"). A-to-C hides this because
+USB-A supplies VBUS unconditionally and the captive Rp in the cable picks the
+role for us.
+
+The TUSB320LA implements Try.SNK, selected by the SOURCE_PREF field of register
+0x0A (SLLSEQ8D table 10):
+
+  2:1  SOURCE_PREF   00 - Standard DRP (default)
+                     01 - DRP will perform Try.SNK
+                     10 - Reserved
+                     11 - DRP will perform Try.SRC
+
+The driver never wrote that field, so the feature was unreachable. It also had no
+.try_role callback, so try-power-role in the devicetree reached the Type-C class
+and stopped there - cap.prefer_role was parsed and then ignored.
+
+Wire SOURCE_PREF up through .try_role, the same way hd3ss3220 does for the
+equivalent field on its part, and apply cap.prefer_role once at probe. That makes
+try-power-role = "sink" do what it says and also exposes the knob at runtime via
+/sys/class/typec/port0/preferred_role.
+
+The write goes through the ops vtable so the base TUSB320, which has no
+SOURCE_PREF, reports -EOPNOTSUPP instead of corrupting bits 2:1. Per the
+datasheet, I2C_SOFT_RESET does not clear SOURCE_PREF (it lists only
+CURRENT_MODE_DETECT, ACTIVE_CABLE_DETECTION, ACCESSORY_CONNECTED, ATTACHED_STATE
+and CABLE_DIR), so applying it before tusb320_reset() is safe.
+
+Note Try.SNK requires I2C mode; with ADDR left floating the part is in GPIO mode
+and always behaves as a standard DRP.
+
+Upstream-Status: Pending
+
+Signed-off-by: Devang Patel <dpatel@hach.com>
+---
+ drivers/extcon/extcon-usbc-tusb320.c | 54 +++++++++++++++++++++++++++-
+ 1 file changed, 53 insertions(+), 1 deletion(-)
+
+--- a/drivers/extcon/extcon-usbc-tusb320.c
++++ b/drivers/extcon/extcon-usbc-tusb320.c
+@@ -50,6 +50,11 @@
+ #define TUSB320_REGA_I2C_SOFT_RESET		BIT(3)
+ #define TUSB320_REGA_MODE_SELECT_SHIFT		4
+ #define TUSB320_REGA_MODE_SELECT_MASK		0x3
++/* TUSB320L only. Only meaningful while MODE_SELECT is DRP. */
++#define TUSB320L_REGA_SOURCE_PREF		GENMASK(2, 1)
++#define TUSB320L_REGA_SOURCE_PREF_DRP		0x0
++#define TUSB320L_REGA_SOURCE_PREF_TRY_SNK	0x1
++#define TUSB320L_REGA_SOURCE_PREF_TRY_SRC	0x3
+ 
+ #define TUSB320L_REGA0_REVISION			0xa0
+ 
+@@ -82,6 +87,7 @@
+ struct tusb320_ops {
+ 	int (*set_mode)(struct tusb320_priv *priv, enum tusb320_mode mode);
+ 	int (*get_revision)(struct tusb320_priv *priv, unsigned int *revision);
++	int (*set_source_pref)(struct tusb320_priv *priv, int prefer_role);
+ };
+ 
+ struct tusb320_priv {
+@@ -217,6 +223,30 @@
+ 	return regmap_read(priv->regmap, TUSB320L_REGA0_REVISION, revision);
+ }
+ 
++static int tusb320l_set_source_pref(struct tusb320_priv *priv, int prefer_role)
++{
++	unsigned int src_pref;
++
++	switch (prefer_role) {
++	case TYPEC_NO_PREFERRED_ROLE:
++		src_pref = TUSB320L_REGA_SOURCE_PREF_DRP;
++		break;
++	case TYPEC_SINK:
++		src_pref = TUSB320L_REGA_SOURCE_PREF_TRY_SNK;
++		break;
++	case TYPEC_SOURCE:
++		src_pref = TUSB320L_REGA_SOURCE_PREF_TRY_SRC;
++		break;
++	default:
++		dev_err(priv->dev, "bad role preference: %d\n", prefer_role);
++		return -EINVAL;
++	}
++
++	return regmap_write_bits(priv->regmap, TUSB320_REGA,
++				 TUSB320L_REGA_SOURCE_PREF,
++				 FIELD_PREP(TUSB320L_REGA_SOURCE_PREF, src_pref));
++}
++
+ static struct tusb320_ops tusb320_ops = {
+ 	.set_mode = tusb320_set_mode,
+ };
+@@ -224,6 +254,7 @@
+ static struct tusb320_ops tusb320l_ops = {
+ 	.set_mode = tusb320l_set_mode,
+ 	.get_revision = tusb320l_get_revision,
++	.set_source_pref = tusb320l_set_source_pref,
+ };
+ 
+ static int tusb320_set_adv_pwr_mode(struct tusb320_priv *priv)
+@@ -260,8 +291,19 @@
+ 		return priv->ops->set_mode(priv, TUSB320_MODE_PORT);
+ }
+ 
++static int tusb320_try_role(struct typec_port *port, int role)
++{
++	struct tusb320_priv *priv = typec_get_drvdata(port);
++
++	if (!priv->ops->set_source_pref)
++		return -EOPNOTSUPP;
++
++	return priv->ops->set_source_pref(priv, role);
++}
++
+ static const struct typec_operations tusb320_typec_ops = {
+ 	.port_type_set	= tusb320_port_type_set,
++	.try_role	= tusb320_try_role,
+ };
+ 
+ static void tusb320_extcon_irq_handler(struct tusb320_priv *priv, u8 reg)
+@@ -515,6 +557,14 @@
+ 
+ 	priv->port_type = priv->cap.type;
+ 
++	/* typec_get_fw_cap() parsed try-power-role; push it into the chip. */
++	if (priv->ops->set_source_pref &&
++	    priv->cap.prefer_role != TYPEC_NO_PREFERRED_ROLE) {
++		ret = priv->ops->set_source_pref(priv, priv->cap.prefer_role);
++		if (ret)
++			goto err_put;
++	}
++
+ 	/* This goes into register 0x8 field CURRENT_MODE_ADVERTISE */
+ 	ret = fwnode_property_read_string(connector, "typec-power-opmode", &cap_str);
+ 	if (ret)
+-- 
+2.43.0

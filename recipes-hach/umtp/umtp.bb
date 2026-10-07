@@ -23,9 +23,6 @@ SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 # disable service on qemu images to avoid errors due to missing kernel modules
 SYSTEMD_AUTO_ENABLE:${PN}:qemuall = "disable"
 
-# Source directory where the code will be placed.
-S = "${WORKDIR}/git"
-
 inherit pkgconfig
 
 # mtp-setup.sh is a bash script (uses [[ ]], functions, strict mode).
@@ -49,15 +46,15 @@ do_compile() {
 do_install() {
     # Install umtprd.conf file in "/etc/umtprd/umtprd.conf", this file must be here for umtprd daemon to start properly.
     # substitute the per-product PID too.
-    sed -i "s/@@USB_PID@@/${USB_PID}/" ${WORKDIR}/umtprd.conf
-    install -D ${WORKDIR}/umtprd.conf ${D}${sysconfdir}/umtprd/umtprd.conf
+    sed -i "s/@@USB_PID@@/${USB_PID}/" ${UNPACKDIR}/umtprd.conf
+    install -D ${UNPACKDIR}/umtprd.conf ${D}${sysconfdir}/umtprd/umtprd.conf
 
     # Install compiled DAEMON file to /usr/bin
     install -D -m 0755 umtprd ${D}${bindir}/umtprd
 
     #Install other scripts in /opt/hach/bin
-    install -D -m 0755 ${WORKDIR}/mtp-setup.sh ${D}/opt/hach/bin/mtp-setup.sh
+    install -D -m 0755 ${UNPACKDIR}/mtp-setup.sh ${D}/opt/hach/bin/mtp-setup.sh
 
     # Install systemd service
-    install -D -m 0644 "${WORKDIR}/umtprd.service" "${D}${systemd_unitdir}/system/umtprd.service"
+    install -D -m 0644 "${UNPACKDIR}/umtprd.service" "${D}${systemd_unitdir}/system/umtprd.service"
 }

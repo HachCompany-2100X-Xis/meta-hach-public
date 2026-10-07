@@ -1,5 +1,24 @@
+From b310215501de3c5cb1c820fc21102858d7a4e0e5 Mon Sep 17 00:00:00 2001
+From: Hach Company <noreply@hach.com>
+Date: Sat, 26 Sep 2026 15:24:04 -0600
+Subject: [PATCH] regulator: gpio: drive the GPIO off in system suspend when
+ asked
+
+regulator-gpio has no system-sleep ops, so a GPIO-controlled rail stays
+asserted across suspend-to-RAM. Add PM ops gated on an off_in_suspend flag
+derived from the regulator-state-mem/regulator-off-in-suspend DT properties,
+so only instances that explicitly opt in are driven off.
+
+The flag is required because other regulator-gpio users (e.g. a CPU DVFS
+voltage selector) share this driver and must be left untouched.
+
+Upstream-Status: Inappropriate [product specific]
+---
+ drivers/regulator/gpio-regulator.c | 94 +++++++++++++++++++++++++++++-
+ 1 file changed, 93 insertions(+), 1 deletion(-)
+
 diff --git a/drivers/regulator/gpio-regulator.c b/drivers/regulator/gpio-regulator.c
-index 65927fa2ef16..ae175b65caec 100644
+index 6351ceefdb3e..faedd09fabec 100644
 --- a/drivers/regulator/gpio-regulator.c
 +++ b/drivers/regulator/gpio-regulator.c
 @@ -27,6 +27,8 @@
@@ -130,7 +149,7 @@ index 65927fa2ef16..ae175b65caec 100644
  	drvdata->states = devm_kmemdup(dev,
  				       config->states,
  				       config->nr_states *
-@@ -370,6 +461,7 @@ static struct platform_driver gpio_regulator_driver = {
+@@ -368,6 +459,7 @@ static struct platform_driver gpio_regulator_driver = {
  		.name		= "gpio-regulator",
  		.probe_type	= PROBE_PREFER_ASYNCHRONOUS,
  		.of_match_table = of_match_ptr(regulator_gpio_of_match),

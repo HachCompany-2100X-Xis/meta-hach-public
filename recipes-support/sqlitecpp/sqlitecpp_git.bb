@@ -4,16 +4,14 @@ HOMEPAGE = "https://github.com/HachCompany-Common/SQLiteCpp"
 SECTION = "libs"
 
 LICENSE = "MIT"
-LIC_FILES_CHKSUM = "file://LICENSE.txt;md5=c57ff486cb0c6befbdf6ba479fd2bdf2"
+LIC_FILES_CHKSUM = "file://LICENSE.txt;md5=0840de529036310430d7c91443e81e38"
 
 SRC_URI = "git://github.com/HachCompany-Common/SQLiteCpp.git;protocol=https;branch=master"
-SRCREV = "d66a92a53dc4c333e8491584a8ca452dc058c977"
+SRCREV = "df0a28ca9733f687ab7ce77f070c0df84368a45e"
 
-# Last release tag base: https://github.com/HachCompany-Common/SQLiteCpp/releases/tag/3.3.3
-# Use the actual version from SHA used above for sqlite3
-PV = "3.51.3+git${SRCPV}"
-
-S = "${WORKDIR}/git"
+# Release tag 3.4.0: https://github.com/HachCompany-Common/SQLiteCpp/releases/tag/3.4.0
+# PV tracks the bundled sqlite3 amalgamation version, not the SQLiteCpp version.
+PV = "3.53.4+git"
 
 inherit cmake pkgconfig
 

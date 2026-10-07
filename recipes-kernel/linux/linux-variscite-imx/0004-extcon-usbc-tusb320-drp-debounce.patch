@@ -1,3 +1,9 @@
+From 27b23aa4df3e101ef3f956818f0c30672e9077bb Mon Sep 17 00:00:00 2001
+From: Hach Company <noreply@hach.com>
+Date: Sat, 26 Sep 2026 15:57:12 -0600
+Subject: [PATCH] extcon: usbc-tusb320: keep DRP and debounce the DFP
+ resolution
+
 The USB-C port must run as DRP. A forced fixed sink (MODE_UFP) breaks C-to-C: the CC role negotiation never
 completes, so a native-C host never sources VBUS and nothing attaches (only A-to-C works, via the cable's captive Rp).
 DRP is required for C-to-C.
@@ -9,15 +15,17 @@ Debounce the DFP (host) resolution: commit it only if still DFP after ~300 ms (a
 continuously; a toggle blip does not). UFP/sink and detach are applied immediately.
 
 tusb320_reset() writes MODE_PORT (follow the PORT-pin strap), re-apply the DT port type (DRP) once after reset.
-Crucially, do NOT re-apply MODE on detach: writing MODE to the TUSB320 on every disconnect wedges its CC state machine 
+Crucially, do NOT re-apply MODE on detach: writing MODE to the TUSB320 on every disconnect wedges its CC state machine
 so it stops detecting the next attach (works once, then dead until reboot).
 
 the attach-state and debounce diagnostics use pr_info/pr_warn with a "tusb320:" prefix so they are visible on the serial
 console.
 
 Known limitation:
-Without Try.SNK and Try.SRC a passive dual-role host (some Windows/Mac native USB-C ports) can still stably resolve the 
+Without Try.SNK and Try.SRC a passive dual-role host (some Windows/Mac native USB-C ports) can still stably resolve the
 meter as host (OTG) over C-to-C, that needs a Try.SNK/SRC-capable part (e.g. TUSB320L), not firmware.
+
+Upstream-Status: Inappropriate [product specific]
 
 Signed-off-by: Devang Patel <dpatel@hach.com>
 ---
@@ -25,7 +33,7 @@ Signed-off-by: Devang Patel <dpatel@hach.com>
  1 file changed, 92 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/extcon/extcon-usbc-tusb320.c b/drivers/extcon/extcon-usbc-tusb320.c
-index 4d08c21..2d4007f 100644
+index 2eab341de6b7..92209ba0ad4e 100644
 --- a/drivers/extcon/extcon-usbc-tusb320.c
 +++ b/drivers/extcon/extcon-usbc-tusb320.c
 @@ -6,6 +6,8 @@
@@ -37,15 +45,15 @@ index 4d08c21..2d4007f 100644
  #include <linux/bitfield.h>
  #include <linux/extcon-provider.h>
  #include <linux/i2c.h>
-@@ -17,6 +19,7 @@
- #include <linux/usb/typec.h>
+@@ -18,6 +20,7 @@
  #include <linux/usb/typec_altmode.h>
  #include <linux/usb/role.h>
+ #include <linux/irq.h>
 +#include <linux/workqueue.h>
  
  #define TUSB320_REG8				0x8
  #define TUSB320_REG8_CURRENT_MODE_ADVERTISE	GENMASK(7, 6)
-@@ -49,6 +52,16 @@
+@@ -50,6 +53,16 @@
  
  #define TUSB320L_REGA0_REVISION			0xa0
  
@@ -62,7 +70,7 @@ index 4d08c21..2d4007f 100644
  enum tusb320_attached_state {
  	TUSB320_ATTACHED_STATE_NONE,
  	TUSB320_ATTACHED_STATE_DFP,
-@@ -82,6 +95,7 @@ struct tusb320_priv {
+@@ -83,6 +96,7 @@ struct tusb320_priv {
  	enum typec_pwr_opmode pwr_opmode;
  	struct fwnode_handle *connector_fwnode;
  	struct usb_role_switch *role_sw;
@@ -70,7 +78,7 @@ index 4d08c21..2d4007f 100644
  };
  
  static const char * const tusb_attached_states[] = {
-@@ -256,7 +270,7 @@ static void tusb320_extcon_irq_handler(struct tusb320_priv *priv, u8 reg)
+@@ -257,7 +271,7 @@ static void tusb320_extcon_irq_handler(struct tusb320_priv *priv, u8 reg)
  	state = FIELD_GET(TUSB320_REG9_ATTACHED_STATE, reg);
  	polarity = !!(reg & TUSB320_REG9_CABLE_DIRECTION);
  
@@ -79,7 +87,7 @@ index 4d08c21..2d4007f 100644
  		tusb_attached_states[state], polarity);
  
  	extcon_set_state(priv->edev, EXTCON_USB,
-@@ -370,6 +384,44 @@ static void tusb320_typec_irq_handler(struct tusb320_priv *priv, u8 reg9)
+@@ -371,6 +385,44 @@ static void tusb320_typec_irq_handler(struct tusb320_priv *priv, u8 reg9)
  		typec_set_pwr_opmode(port, TYPEC_PWR_MODE_USB);
  }
  
@@ -124,7 +132,7 @@ index 4d08c21..2d4007f 100644
  static irqreturn_t tusb320_state_update_handler(struct tusb320_priv *priv,
  						bool force_update)
  {
-@@ -383,16 +435,26 @@ static irqreturn_t tusb320_state_update_handler(struct tusb320_priv *priv,
+@@ -384,16 +436,26 @@ static irqreturn_t tusb320_state_update_handler(struct tusb320_priv *priv,
  	if (!force_update && !(reg & TUSB320_REG9_INTERRUPT_STATUS))
  		return IRQ_NONE;
  
@@ -157,7 +165,7 @@ index 4d08c21..2d4007f 100644
  
  	return IRQ_HANDLED;
  }
-@@ -561,13 +623,34 @@ static int tusb320_probe(struct i2c_client *client)
+@@ -564,13 +626,34 @@ static int tusb320_probe(struct i2c_client *client)
  	ret = tusb320_reset(priv);
  	if (ret)
  		dev_warn(priv->dev, "failed to reset chip: %d\n", ret);
@@ -190,10 +198,10 @@ index 4d08c21..2d4007f 100644
 +
 +	INIT_DELAYED_WORK(&priv->debounce_work, tusb320_debounce_work);
 +
- 	ret = devm_request_threaded_irq(priv->dev, client->irq, NULL,
- 					tusb320_irq_handler,
- 					IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
-@@ -582,6 +665,7 @@ static void tusb320_remove(struct i2c_client *client)
+ 	irq_d = irq_get_irq_data(client->irq);
+ 	if (irq_d)
+ 		irq_trigger_type = irqd_get_trigger_type(irq_d);
+@@ -589,6 +672,7 @@ static void tusb320_remove(struct i2c_client *client)
  {
  	struct tusb320_priv *priv = i2c_get_clientdata(client);
  
@@ -201,6 +209,3 @@ index 4d08c21..2d4007f 100644
  	tusb320_typec_remove(priv);
  }
  
--- 
-2.53.0
-

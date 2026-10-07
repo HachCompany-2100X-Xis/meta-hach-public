@@ -1,0 +1,726 @@
+/*
+ * Copyright (C) 2026 Hach Company - https://www.hach.com
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 as
+ * published by the Free Software Foundation.
+ */
+
+/dts-v1/;
+
+#include "imx6ull.dtsi"
+#include "imx6ull-var-dart.dtsi"
+#include "imx6ul-imx6ull-var-dart-emmc.dtsi"
+#include <dt-bindings/input/input.h>
+
+/ {
+	model = "Hach devices based on Variscite DART-6UL with i.MX6ULL, eMMC, SD card & WM8904";
+	compatible = "hach,imx6ul-var-dart", "variscite,imx6ul-var-dart", "fsl,imx6ull";
+
+	aliases {
+		ethernet0 = &fec1;
+	};
+
+	chosen {
+		stdout-path = &uart1;
+	};
+
+	// Gpio based matrix Keyboard
+	matrix_keypad: matrix-keypad@0 {
+		compatible = "gpio-matrix-keypad";
+
+		col-gpios = <
+			&gpio2  8 GPIO_ACTIVE_HIGH
+			&gpio2  9 GPIO_ACTIVE_HIGH
+			&gpio2 10 GPIO_ACTIVE_HIGH
+		>;
+		row-gpios = <
+			&gpio2 11 GPIO_ACTIVE_HIGH
+			&gpio2 12 GPIO_ACTIVE_HIGH
+			&gpio2 13 GPIO_ACTIVE_HIGH
+		>;
+
+		/*
+		 * Row/col indices are 0-based to match the MATRIX_KEY(row, col, code) arguments below, and follow the
+		 * order of the col-gpios/row-gpios entries above.
+		 *
+		 *           COL_0         COL_1         COL_2
+		 *         +-------------+-------------+-------------+
+		 * ROW_0   |    HOME     |    LEFT     |  <unused>   |   gpio2 11
+		 *         +-------------+-------------+-------------+
+		 * ROW_1   |     UP      |    ENTER    |    DOWN     |   gpio2 12
+		 *         +-------------+-------------+-------------+
+		 * ROW_2   |  BACKSPACE  |    RIGHT    |     END     |   gpio2 13
+		 *         +-------------+-------------+-------------+
+		 *            gpio2 8       gpio2 9      gpio2 10
+		 */
+		linux,keymap = <MATRIX_KEY(0,   0,  KEY_HOME)
+				MATRIX_KEY(0,   1,  KEY_LEFT)
+				MATRIX_KEY(1,   0,  KEY_UP)
+				MATRIX_KEY(1,   1,  KEY_ENTER)
+				MATRIX_KEY(1,   2,  KEY_DOWN)
+				MATRIX_KEY(2,   0,  KEY_BACKSPACE)
+				MATRIX_KEY(2,   1,  KEY_RIGHT)
+				MATRIX_KEY(2,   2,  KEY_END)>;
+
+		/*
+		 * Mandatory on this board: without it the driver parks inactive columns as inputs, and the external
+		 * pull-up floats them to 3V3. A press on an unscanned column then reaches the row as,
+		 * 3.3 * RCV_PD_RES/(DRV_PU_RES + RCV_PD_RES) = ~2.56V, above VIH, so it reads as pressed, ghosting and
+		 * wrong key codes.
+		 */
+		drive-inactive-cols;
+
+		debounce-delay-ms = <10>;
+		col-scan-delay-us = <100>;
+	};
+
+	usb_connect: gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_charger_dsel>;
+
+		charger-dsel {
+			label = "charger-dsel";
+			gpios = <&gpio5 3 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WAKEUP>;
+			wakeup-source;
+		};
+	};
+
+	regulators {
+		/* Delete redundant regulator from Variscite DART-6UL */
+		/delete-node/ touch_3v3_regulator;
+
+		reg_sd1_vmmc: regulator_sd1_vmmc {
+			compatible = "regulator-fixed";
+			regulator-name = "VSD_3V3";
+			regulator-min-microvolt = <3300000>;
+			regulator-max-microvolt = <3300000>;
+		};
+
+		reg_module_3v3_avdd: regulator-module-3v3-avdd {
+			compatible = "regulator-fixed";
+			regulator-always-on;
+			regulator-boot-on;
+			regulator-name = "+V3.3_AVDD_ADC";
+			regulator-min-microvolt = <3400000>;
+			regulator-max-microvolt = <3400000>;
+			regulator-state-mem {
+				regulator-off-in-suspend;
+			};
+		};
+
+		reg_v5: regulator-v5 {
+			compatible = "regulator-gpio";
+			regulator-name = "V5";
+			regulator-min-microvolt = <5000000>;
+			regulator-max-microvolt = <5000000>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&pinctrl_v5_power>;
+
+			gpios = <&gpio5 5 GPIO_ACTIVE_HIGH>;
+			gpios-states = <1>;		/* boot high = on */
+			states = <5000000 0x1>,		/* on  */
+				 <0       0x0>;		/* off */
+
+			regulator-always-on;
+			regulator-boot-on;
+
+			regulator-state-mem {
+				regulator-off-in-suspend;
+			};
+		};
+
+		/*
+		 * USB OTG VBUS + OTG_EN regulator chain.
+		 */
+		usb_otg_en: regulator-usb-otg-en {
+			compatible = "regulator-fixed";
+			regulator-name = "usb-otg-en";
+			gpio = <&gpio4 17 GPIO_ACTIVE_HIGH>;
+			enable-active-high;
+			vin-supply = <&usb_otg_vbus>;
+		};
+	};
+
+	/*
+	 * Part of imx6ul-imx6ull-var-dart.dtsi
+	 *  - Disable sound as WM8904 codec is not used on Hach products
+	 *  - Disable the sound card first (it references &codec and &sai2)
+	 */
+	sound {
+		status = "disabled";
+	};
+	/delete-node/ sound;
+
+	/*
+	 * Disable PXP (2D pixel pipeline) - not needed since we're not using the parallel display interface at all
+	 * TODO: move it to the NPD level...
+	 */
+	pxp_v4l2 {
+		status = "disabled";
+	};
+
+	backlight: backlight {
+		compatible = "gpio-backlight";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_backlight>;
+		gpios = <&gpio5 9 GPIO_ACTIVE_HIGH>;
+		default-on;
+	};
+};
+
+/*
+ * Disable Audio Codec from I2C2 and SAI2
+ */
+&codec {
+	status = "disabled";
+};
+&sai2 {
+	status = "disabled";
+};
+
+/*
+ * Disable TSC (resistive touchscreen controller) + pinmux & regulator for Hach products
+ */
+&tsc {
+	status = "disabled";
+};
+&iomuxc {
+	/delete-node/ pinctrl_tsc;
+};
+
+/*
+ * Disable Bluetooth UART
+ */
+&uart2 {
+	status = "disabled";
+};
+&iomuxc {
+	/delete-node/ pinctrl_uart2;
+};
+
+/*
+ * Disable PXP (2D pixel pipeline) - not needed since we're not using the parallel display interface at all
+ * TODO: move it to the NPD level...
+ */
+&pxp {
+	status = "disabled";
+};
+&lcdif {
+	status = "disabled";
+};
+
+/*
+ * I2C-1
+ */
+&i2c1 {
+	clock-frequency = <400000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_i2c1>;
+	status = "okay";
+
+	pcf2131_rtc: pcf2131@53{
+		compatible = "nxp,pcf2131";
+		reg = <0x53>;
+		#clock-cells = <0>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_rtc>;
+
+		interrupt-parent = <&gpio5>;
+		interrupts = <1 IRQ_TYPE_EDGE_FALLING>;
+
+		wakeup-source;
+
+		/*
+		 * Do NOT add "reset-source"
+		 * We need the alarm, not the watchdog: on PCF2131 the watchdog output shares the INT A pin, so
+		 * pcf2127_watchdog_init() masks AIE in INT_A_MASK1 when registering the watchdog, that silently kills
+		 * the alarm interrupt function from working correctly.
+		 */
+		// reset-source;
+		status = "okay";
+	};
+};
+
+/*
+ * I2C-2
+ */
+&i2c2 {
+	clock-frequency = <400000>;
+	status = "okay";
+
+	// Refer - Documentation/devicetree/bindings/power/supply/bq25890.yaml in the kernel source.
+	batteryCharger: bq25890@6a {
+		compatible = "ti,bq25890";
+		reg = <0x6a>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_charger_irq>;
+		interrupt-parent = <&gpio4>;
+		interrupts = <14 IRQ_TYPE_EDGE_FALLING>;
+
+		// maximum charging voltage (in uV) - 4.192 VDC
+		ti,battery-regulation-voltage = <4192000>;
+
+		// maximum charging current (in uA) - 1024 mA
+		ti,charge-current = <1024000>;
+
+		// Charge terminates when the constant-voltage phase current drops below this value (in uA) - 128 mA.
+		ti,termination-current = <128000>;
+
+		// maximum charge current during precharge phase (in uA)
+		ti,precharge-current = <128000>;
+
+		// when battery is charging and it is below minimum system voltage, the system will be regulated above
+		// minimum-sys-voltage setting (in uV) - 3.0 VDC
+		ti,minimum-sys-voltage = <3000000>;
+
+		// VBUS voltage level in boost mode (in uV). BOOSTV is a 4550mV + n*64mV range, so this floors to the
+		// 4998mV step - there is no exact 5000mV code.
+		ti,boost-voltage = <5000000>;
+
+		// Maximum allowed current draw in boost mode (in uA). BOOSTI is a lookup table
+		// {500,700,1100,1300,1600,1800,2100,2400}mA and the driver floors, so this programs 1.1 A, not 1.2 A.
+		// Confirmed on target: REG0A = 0x72 -> BOOST_LIM = 2. Use 1300000 if 1.2 A was the real requirement.
+		ti,boost-max-current = <1200000>;
+
+		// if present boost mode frequency will be 500kHz, otherwise 1.5MHz, we want 1.5 MHZ so disable it
+		//ti,boost-low-freq;
+
+		// If present the ILIM resistor will be used and the input current will be the lower between the resistor
+		// setting and the IINLIM register setting. We need this property.
+		ti,use-ilim-pin;
+
+		// Temperature above which the charge current is lowered, to avoid overheating (in degrees Celsius). If
+		// omitted, the default setting will be used (120 degrees)
+		ti,thermal-regulation-threshold = <120>;
+
+		// Keep it here to avoid ERROR: Properties must precede subnodes
+		status = "okay";
+
+		// BQ25890 registers a "usb_otg_vbus" regulator with of_match="usb-otg-vbus". This child node provides a
+		// DT phandle so other nodes can reference it via vbus-supply. The regulator enable path calls
+		// bq25890_set_otg_cfg(1) which sets REG03 bit 5 (F_OTG_CFG) to enable the 5 V boost output.
+		usb_otg_vbus: usb-otg-vbus {};
+	};
+
+	// TI TUSB320LAIRWBR USB Type-C CC Logic Controller
+	tusb320: tusb320@47 {
+		compatible = "ti,tusb320l";
+		reg = <0x47>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_tusb320_irq>;
+		interrupt-parent = <&gpio4>;
+		interrupts = <20 IRQ_TYPE_EDGE_FALLING>;
+
+		/* Keep it here to avoid ERROR: Properties must precede subnodes*/
+		status = "okay";
+
+		/*
+		 * USB-C connector: DRP (power-role="dual"). DRP is REQUIRED for C-to-C - a forced fixed sink (MODE_UFP)
+		 * breaks it: the CC role negotiation never completes so a native-C host never sources VBUS and nothing
+		 * attaches (only A-to-C works, via the cable's captive Rp).
+		 * The kernel patch (0004-extcon-usbc-tusb320-drp-debounce) re-applies DRP once after tusb320_reset()
+		 * (which otherwise leaves MODE_PORT = follow the strap), debounces the transient DFP (host) resolutions
+		 * the base TUSB320's Try.SNK-less DRP toggle produces (kills the flap / spurious OTG-boost), and must
+		 * NOT re-apply MODE on detach (a MODE write per disconnect wedges the chip so it can't detect the next
+		 * attach).
+		 * Known limit:
+		 *  - Without Try.SNK, Try.SRC a passive dual-role host (some Windows/Mac/Linux native USB-C ports) can
+		 *    still stably resolve the meter as host (OTG) over C-to-C
+		 *  - A hardware-rev fix (Try.SNK, Try.SRC part, e.g. TUSB320L), not firmware.
+		 */
+		connector {
+			compatible = "usb-c-connector";
+			label = "USB-C";
+			power-role = "dual";
+			data-role = "dual";
+			try-power-role = "sink";
+			typec-power-opmode = "default";
+		};
+	};
+};
+
+/*
+ * PWM-1
+ */
+&pwm1 {
+	#pwm-cells = <2>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_pwm1>;
+	status = "okay";
+};
+
+/*
+ * PWM-2 - Not used, Using this line as GPIO for now.
+ * 	   We can enable it later if we need another PWM output in the future.
+ */
+&pwm2 {
+	//#pwm-cells = <2>;
+	//pinctrl-names = "default";
+	//pinctrl-0 = <&pinctrl_pwm2>;
+	status = "disabled";
+};
+
+/*
+ * SNVS RTC - Internal
+ */
+&snvs_rtc {
+	status = "disabled";
+};
+
+/*
+ * SNVS Power Off (syscon-poweroff)
+ */
+&snvs_poweroff {
+	status = "okay";
+};
+
+/*
+ * SNVS Power Key
+ */
+&snvs_pwrkey {
+	debounce-delay-ms = <50>;
+	linux,keycode = <KEY_POWER>;
+
+	// Arm the SNVS ON/OFF IRQ as a system wake source so a short press resumes from suspend-to-RAM. Long-press off
+	// or power-on stay in HW.
+	wakeup-source;
+	status = "okay";
+};
+
+/*
+ * SNVS LPGPR - Low Power General Purpose Register
+ */
+&snvs_lpgpr {
+	status = "okay";
+};
+
+/*
+ * Console UART
+ */
+&uart1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_uart1>;
+	status = "okay";
+};
+
+/*
+ * System Watchdog
+ *	- External reset output removed since GPIO1_IO08 is used for Audio PWM (J2.25) on R2503.
+ *	- WDOG1 internal reset is still functional without fsl,ext-reset-output and pinctrl_wdog.
+ */
+&wdog1 {
+	/*
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_wdog>;
+	fsl,ext-reset-output;
+	*/
+};
+
+/*
+ * USB-1 OTG controller (DRP-capable hardware; used as a fixed UFP/device by policy - see the connector node).
+ *
+ * VBUS/role detection architecture:
+ *  - TUSB320 connector child node sets power-role="sink"/data-role="device". The kernel patch
+ *    (0004-extcon-usbc-tusb320-drp-debounce) re-applies that port type (MODE_UFP) once after tusb320_reset()
+ *    so the chip is a fixed sink/UFP - the meter always enumerates as a device, so any host becomes the source and
+ *    MTP works on every host/cable (a base-TUSB320 DRP has no Try.SNK and mis-resolves to host against passive
+ *    dual-role hosts like some Windows/Mac ports).
+ *  - extcon = <&tusb320 &tusb320>: first phandle registers EXTCON_USB (VBUS/gadget) notifier; second registers
+ *    EXTCON_USB_HOST (ID/host) notifier. A single phandle only registers the VBUS notifier — the host notifier is never
+ *    registered, so extcon USB-HOST events are silently ignored by ci_hdrc.
+ *  - vbus-supply = <&usb_otg_en>: ci_hdrc host.c enables this regulator on host mode start, enabling BQ25890 5 V boost
+ *    (REG03+GPIO4_IO17). DSEL is autonomous — BQ25890 open-drain + R14 pull-up; no DT control.
+ *  - TUSB320 must be enabled via gpio-hog on GPIO4_IO24 (EN_N) before probing.
+ *  - Schematic review (May 2026) found D+/D- swapped between J4 USB-C connector and TS3USB221A common pins; cable-side
+ *    swap is the test workaround until a PCB revision is produced.
+ */
+&usbphy1 {
+	/* Skip mxs_phy DCD — BQ25890 handles BC1.2 charger detection */
+	fsl,skip-dcd;
+};
+&usbotg1 {
+	dr_mode = "otg";
+	hnp-disable;
+	srp-disable;
+
+	/* Two phandles: [0] = EXTCON_USB (VBUS/gadget), [1] = EXTCON_USB_HOST (ID/host) */
+	extcon = <&tusb320>, <&tusb320>;
+
+	vbus-supply = <&usb_otg_en>;
+	disable-over-current;
+	status = "okay";
+};
+
+/*
+ * USB-2 Not used.
+ */
+&usbotg2 {
+	status = "disabled";
+};
+
+/*
+ * TUSB320 USB-C CC logic enable.
+ * EN_N (GPIO4_IO24) is active low and pulled up to VDD internally, which would disable the chip. R24 (10K to GND)
+ * overrides that, so the datasheet's "hold low >=50ms after VDD valid" is satisfied in hardware before the kernel
+ * runs. The hog only keeps the pad low so nothing later drives it high.
+ */
+&gpio4 {
+	tusb320-en-n-hog {
+		gpio-hog;
+		gpios = <24 GPIO_ACTIVE_HIGH>;
+		output-low;
+		line-name = "TUSB320_EN_N";
+	};
+};
+
+/*
+ * SD card
+ *	 - pinctrl groups are defined in imx6ul-imx6ull-var-dart.dtsi (Part of imx6ull-var-dart.dtsi)
+ */
+&usdhc1 {
+	pinctrl-names = "default", "state_100mhz", "state_200mhz";
+	pinctrl-0 = <&pinctrl_usdhc1>;
+	pinctrl-1 = <&pinctrl_usdhc1_100mhz>;
+	pinctrl-2 = <&pinctrl_usdhc1_200mhz>;
+	broken-cd;
+	no-1-8-v;
+	bus-width = <4>;
+	//non-removable;
+	//keep-power-in-suspend;
+	//enable-sdio-wakeup;
+	status = "okay";
+};
+
+/*
+ * SPI-2
+ *	 - B&W memory in place display
+ */
+&ecspi2 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	fsl,spi-num-chipselects = <1>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_ecspi2 &pinctrl_ecspi2_cs>;
+	cs-gpios = <&gpio2 15 GPIO_ACTIVE_HIGH>;
+	status = "okay";
+
+	// 3.2" Portrait MIP Display
+	mipDisplay: ecspi@0{
+		compatible        = "sharp,ls032b7dd02";
+		reg               = <0>;
+		spi-max-frequency = <2000000>;
+		spi-cs-high;
+		disp-gpios        = <&gpio5 8 GPIO_ACTIVE_HIGH>;
+		extcomin-gpios    = <&gpio5 7 GPIO_ACTIVE_HIGH>;
+		status = "okay";
+	};
+};
+
+/*
+ * ADC-1
+ *	- IN0: HDWR_REV_ADC
+ *	- IN2: BAT_ADC
+ */
+&adc1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_adc1>;
+	vref-supply = <&reg_module_3v3_avdd>;
+
+	status = "okay";
+};
+
+&iomuxc {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_hog>;
+
+	pinctrl_hog: hoggrp {
+		fsl,pins = <
+			/* Column (strobe) lines as outputs - Active low */
+			MX6UL_PAD_ENET2_RX_DATA0__GPIO2_IO08	0x10b0
+			MX6UL_PAD_ENET2_RX_DATA1__GPIO2_IO09	0x10b0
+			MX6UL_PAD_ENET2_RX_EN__GPIO2_IO10	0x10b0
+
+			/* Row lines as inputs, Active high signals */
+			MX6UL_PAD_ENET2_TX_DATA0__GPIO2_IO11	0x10b0
+			MX6UL_PAD_ENET2_TX_DATA1__GPIO2_IO12	0x10b0
+			MX6UL_PAD_ENET2_TX_EN__GPIO2_IO13	0x10b0
+
+			/* EN: Lamp, LED */
+			MX6UL_PAD_UART3_CTS_B__GPIO1_IO26	0x3031
+			MX6UL_PAD_UART3_RTS_B__GPIO1_IO27	0x3031
+
+			/* ADC Reset & Data ready IRQ */
+			MX6UL_PAD_JTAG_MOD__GPIO1_IO10		0x1b0b0
+			MX6UL_PAD_GPIO1_IO05__GPIO1_IO05	0x1b0b0
+
+			/* DPOT: U/D, CLK, 0° CS, 90° CS, LEC Current CS */
+			MX6UL_PAD_GPIO1_IO01__GPIO1_IO01	0x3031
+			MX6UL_PAD_GPIO1_IO09__GPIO1_IO09	0x3031
+			MX6UL_PAD_GPIO1_IO03__GPIO1_IO03	0x10b0
+			MX6UL_PAD_GPIO1_IO04__GPIO1_IO04	0x10b0
+			MX6UL_PAD_UART1_CTS_B__GPIO1_IO18	0x10b0
+
+			/* Charger OTG boost enable & detect */
+			MX6UL_PAD_CSI_MCLK__GPIO4_IO17		0x10b0
+			MX6UL_PAD_CSI_PIXCLK__GPIO4_IO18	0x3031
+
+			/* TUSB320 USB-C CC Logic: ID, Port, EN */
+			MX6UL_PAD_CSI_VSYNC__GPIO4_IO19		0x3031
+			MX6UL_PAD_CSI_DATA01__GPIO4_IO22	0x3031
+			MX6UL_PAD_CSI_DATA03__GPIO4_IO24	0x3031
+
+			/* Analog voltage EN, external pull down */
+			MX6UL_PAD_LCD_CLK__GPIO3_IO00		0x3031
+
+			/* Lid detect */
+			MX6UL_PAD_LCD_ENABLE__GPIO3_IO01	0x3031
+
+			MX6UL_PAD_UART3_TX_DATA__GPIO1_IO24	0x3031
+		>;
+	};
+
+	pinctrl_ecspi2: ecspi2grp {
+		fsl,pins = <
+			MX6UL_PAD_CSI_DATA00__ECSPI2_SCLK	0x100b1
+			MX6UL_PAD_CSI_DATA02__ECSPI2_MOSI	0x100b1
+
+			/*
+			 * For our display we do not need this line
+			 *	- CONFLIT with TUSB320 USB-C CC Logic's EN pin
+			 */
+			// MX6UL_PAD_CSI_DATA03__ECSPI2_MISO	0x100b1
+		>;
+	};
+
+	pinctrl_ecspi2_cs: ecspi2csgrp {
+		fsl,pins = <
+			MX6UL_PAD_ENET2_RX_ER__GPIO2_IO15	0x100b1
+		>;
+	};
+
+	pinctrl_uart1: uart1grp {
+		fsl,pins = <
+			MX6UL_PAD_UART1_TX_DATA__UART1_DCE_TX	0x1b0b1
+			MX6UL_PAD_UART1_RX_DATA__UART1_DCE_RX	0x1b0b1
+		>;
+	};
+
+	pinctrl_i2c1: i2c1grp {
+		fsl,pins = <
+			MX6UL_PAD_UART4_TX_DATA__I2C1_SCL	0x4001b8b0
+			MX6UL_PAD_UART4_RX_DATA__I2C1_SDA	0x4001b8b0
+		>;
+	};
+
+	pinctrl_pwm1: pwm1grp {
+		fsl,pins = <
+			MX6UL_PAD_GPIO1_IO08__PWM1_OUT		0x110b0
+		>;
+	};
+
+	/*
+	pinctrl_pwm2: pwm2grp {
+		fsl,pins = <
+			MX6UL_PAD_GPIO1_IO09__PWM2_OUT		0x110b0
+		>;
+	};
+	*/
+
+	/*
+	 * WDOG external reset removed
+	 *	- GPIO1_IO08 (J2.25) is Audio PWM on R2503.
+	 *	- WDOG1 internal CPU reset still works without ext-reset-output.
+	 *	- pinctrl_wdog: wdoggrp removed.
+	 */
+
+	/* Battery Charger IRQ - Active Low Signal */
+	pinctrl_charger_irq: chargerIrq {
+		fsl,pins = <
+			MX6UL_PAD_NAND_CE1_B__GPIO4_IO14	0x3031
+		>;
+	};
+
+	/* TUSB320 USB-C CC Logic IRQ - Active Low Signal */
+	pinctrl_tusb320_irq: tusb320Irq {
+		fsl,pins = <
+			MX6UL_PAD_CSI_HSYNC__GPIO4_IO20		0x1b0b0
+		>;
+	};
+
+	/* ADC1: IN0, IN2 */
+	pinctrl_adc1: adc1grp {
+		fsl,pins = <
+			MX6UL_PAD_GPIO1_IO00__GPIO1_IO00        0xb0
+			MX6UL_PAD_GPIO1_IO02__GPIO1_IO02	0xb0
+		>;
+	};
+
+	/* Keep it disabled as GPIO1_IO08 is used for Audio PWM (J2.25)
+	pinctrl_wdog: wdoggrp {
+		fsl,pins = <
+			MX6UL_PAD_GPIO1_IO08__WDOG1_WDOG_B	0x78b0
+		>;
+	};
+	*/
+};
+
+/*
+ * GPIO pinmux for Hach products
+ * NOTE: These pins will retains the GPIO state when in sleep mode.
+ *  - pinctrl_hog_snvs_hach: SNVS GPIOs for LCD control and Charger OTG EN
+ *  - pinctrl_rtc: RTC IRQ pinmux
+ *  - pinctrl_wifi: Removed for Hach products since WiFi is not supported
+ *
+ *  - PIN_0: Ethernet 1 PHY Reset (Reserved by Veriscite)
+ *  - PIN_1: RTC IRQ
+ *  - PIN_2: RESERVED (Reserved by Veriscite)
+ *  - PIN_3: CHARGER_DSEL
+ *  - PIN_4: BT_ENABLED (Reserved by Veriscite)
+ *  - PIN_5: 5V_EN
+ *  - PIN_6: WLAN_ENABLED (Reserved by Veriscite)
+ *  - PIN_7: Display EXTCOMM
+ *  - PIN_8: Display On/Off
+ *  - PIN_9: Display BLKT On/Off
+ */
+&iomuxc_snvs {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_snvs_gpios>;
+	/delete-node/ pinctrl_wifi;
+
+	pinctrl_snvs_gpios: snvsgpiogrp {
+		fsl,pins = <
+			MX6ULL_PAD_SNVS_TAMPER7__GPIO5_IO07	0x3031
+			MX6ULL_PAD_SNVS_TAMPER8__GPIO5_IO08	0x3031
+		>;
+	};
+
+	pinctrl_rtc: rtcgrp {
+		fsl,pins = <
+			MX6ULL_PAD_SNVS_TAMPER1__GPIO5_IO01	0x3031
+		>;
+	};
+
+	pinctrl_charger_dsel: chargerdselgrp {
+		fsl,pins = <
+			MX6ULL_PAD_SNVS_TAMPER3__GPIO5_IO03	0x3031
+		>;
+	};
+
+	pinctrl_v5_power: v5Power {
+		fsl,pins = <
+			MX6ULL_PAD_SNVS_TAMPER5__GPIO5_IO05	0x3031
+		>;
+	};
+
+	pinctrl_backlight: backlightgrp {
+		fsl,pins = <
+			MX6ULL_PAD_SNVS_TAMPER9__GPIO5_IO09	0x3031
+		>;
+	};
+};

@@ -18,8 +18,8 @@ DISTRO_NAME = "Hach Embedded Yocto"
 DISTROOVERRIDES =. "${DISTRO}:"
 DISTROOVERRIDES:append:qemuall = ":${DISTRO}-qemu"
 
-# Remove base features not needed for Hach Embedded Yocto for i.MX6ULL non-wireless, non-gpu Variscite system on module.
-DISTRO_FEATURES:remove = " vulkan bluetooth wifi 3g nfc pcmcia pci"
+# Remove base features not needed for Hach Embedded Yocto for i.MX6ULL non-gpu Variscite system on module.
+DISTRO_FEATURES:remove = " 3g nfc pcmcia pci"
 
 # Default extra distro features.
 DISTRO_FEATURES:append = " ext4"
@@ -33,24 +33,15 @@ GRAPHICAL_BACKEND = "${@ \
 # Default SDK path suffix.
 SDK_VENDOR = "-${PROJECT}sdk"
 TARGET_VENDOR = "-hach"
-SDKPATHINSTALL = "/opt/hachdev/sdk/${PROJECT}/target"
+SDKPATHINSTALL = "/opt/hachdev/sdk/hec/${PROJECT}/target"
 
-# Use latest libgpiod version 2.1.% instead of 1.6.4, which is default set by Variscite.
-PREFERRED_VERSION_libgpiod:qemuall = "2.1.2"
-PREFERRED_VERSION_libgpiod:var-som = "2.1.2"
+# Track the libgpiod v2 API rather than a specific patch release.
+PREFERRED_VERSION_libgpiod:qemuall = "2.%"
+PREFERRED_VERSION_libgpiod:var-som = "2.%"
 
-# Use the non-imx version of QEMU, since the imx one fails to build on the host
-PREFERRED_VERSION_qemu-system-native:qemuall = "8.2.7"
-
-# Use latest libharu recipe from meta-hach-public, Old version 2.4.4 is available from poly but we'll use our latest.
-PREFERRED_VERSION_libharu:var-som = "2.4.6"
-PREFERRED_VERSION_libharu:qemuall = "2.4.6"
-
-# Override: Disable examples for some QT packages
-PACKAGECONFIG:remove:class-target:pn-qtbase        = " examples"
-PACKAGECONFIG:remove:class-target:pn-qtdeclarative = " examples"
-PACKAGECONFIG:remove:class-target:pn-qtquick3d     = " examples"
-PACKAGECONFIG:remove:class-target:pn-qtwebengine   = " examples"
+# Use the non-imx version of QEMU, since the imx one fails to build on the host. Must be an exact version: a '10.%'
+# wildcard would also match meta-imx's 10.2.5.imx and win on version comparison.
+PREFERRED_VERSION_qemu-system-native:qemuall = "10.2.0"
 
 # Include a /etc/buildinfo file on the rootfs with build info (eg. image name). Additional variables can be added below.
 INHERIT += "image-buildinfo"
@@ -99,14 +90,40 @@ TOOLCHAIN_HOST_TASK:append = " \
     nativesdk-python3-protobuf \
 "
 
-# SBOM (Software Bill of Materials) generation [https://github.com/HachCompany-Common/meta-cyclonedx/tree/scarthgap]
-# Minimal config: https://github.com/HachCompany-Common/meta-cyclonedx/tree/scarthgap#minimal-configuration-example
+# Software Bill of Materials (SBOM) configuration for CycloneDX
+# - [https://github.com/HachCompany-Common/meta-cyclonedx/tree/wrynose]
+# Minimal config: https://github.com/HachCompany-Common/meta-cyclonedx/blob/wrynose/README.md#minimal-sbom-configuration
 INHERIT += "cyclonedx-export"
+CYCLONEDX_EXPORT_DIR = "${DEPLOY_DIR}/${PN}/cyclonedx-export"
 CYCLONEDX_SPEC_VERSION = "1.6"
 CYCLONEDX_RUNTIME_PACKAGES_ONLY = "1"
+CYCLONEDX_ADD_VULN_TIMESTAMPS = "1"
 CYCLONEDX_ADD_COMPONENT_SCOPES = "0"
-CYCLONEDX_ADD_VULN_TIMESTAMPS = "0"
 CYCLONEDX_ADD_COMPONENT_LICENSES = "1"
+CYCLONEDX_IMAGE_VERSION = "${IMAGE_VERSION}.${IMAGE_BUILD_NUMBER}"
+CYCLONEDX_EXPORT_SBOM = "bom.json"
+CYCLONEDX_EXPORT_VEX = "vex.json"
+
+# These are static or header-only, so they produce no rootfs package and CYCLONEDX_RUNTIME_PACKAGES_ONLY drops them,
+# even though their code is linked into the shipped blogic binary. googletest is deliberately absent (test-only).
+CYCLONEDX_EXTRA_RUNTIME_RECIPES = "magic_enum sqlitecpp valijson etl"
+
+# Still uncovered: simdjson and json_struct are vendored under hec_fw/*/3rd_party with no recipe, so Yocto cannot see
+# them. Closing that needs CYCLONEDX_EXTRA_BOM_FILES from a recipe-generated document.
+
+# Marks kernel CVEs whose affected files were never compiled as not_affected, which is most of them. Off by default
+# here because it clones CVEProject/cvelistV5 at AUTOREV on every build - enable in CI/release builds only.
+#CYCLONEDX_VEX_ADD_KERNEL_CVE = "1"
+
+# Default "1" splits "A AND B" into separate licence entries, which DependencyTrack may read as alternatives rather
+# than combined obligations (DT issue #170). 64 components here are affected. Set to "0" once confirmed against DT.
+#CYCLONEDX_SPLIT_LICENSE_EXPRESSIONS = "0"
+
+# CycloneDX above is our SBOM of record, so drop Yocto's own SPDX generator. Uncomment to generate Yocto SPDX 3.0 & VEX
+# alongside (or instead of) CycloneDX.
+INHERIT:remove = "create-spdx"
+#INHERIT += "create-spdx-3.0"
+#INHERIT += "vex"
 
 # Bitbake command line variables to allow CI to control the build parameters.
 BLOGIC_BRANCH ??= "develop"

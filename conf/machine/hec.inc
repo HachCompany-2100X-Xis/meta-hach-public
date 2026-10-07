@@ -21,8 +21,6 @@ MACHINE_EXTRA_RDEPENDS:remove = " \
 
 MACHINE_FEATURES:remove = " \
     pci \
-    bluetooth \
-    wifi \
     nxpiw612-sdio \
 "
 
@@ -37,28 +35,32 @@ PREFERRED_CONNECTIVITY_MANAGER_PACKAGES	= " \
     ${@bb.utils.contains('PREFERRED_CONNECTIVITY_MANAGER', 'networkmanager', '${NETMAN_PACKAGES}','', d)} \
 "
 
-# Remove raw NAND support, it is added by 'include/variscite_ubi.inc' and this file added as required by 'imx6ul-var-dart.conf'
+# Remove raw NAND support, it is added by 'include/variscite_ubi.inc' & file added as required by 'imx6ul-var-dart.conf'
 # Variscite's include file 'variscite_ubi.inc' adds raw NAND support, which is not needed for Hach products leveraging
 # eMMC flash part on SoM. Unfortunately, Variscite doesn't handle NAND vs eMMC Machine features based on SKUs.
 MACHINE_FEATURES:remove = " nand-flash"
 IMAGE_FSTYPES:remove = " ubi multiubi"
 
+# Hach buys the eMMC-only DART-6UL SKU, so the NAND u-boot is dead weight. Variscite's 'nand sd' is a weak assignment
+# (imx6ul-var-dart.conf) precisely so it can be overridden
+#
+# Two things are coupled to this and must move together:
+#   - UBOOT_INITIAL_ENV_DEVICE below: u-boot-variscite.bb unconditionally symlinks /etc/u-boot-initial-env to 
+#     u-boot-initial-env-${UBOOT_INITIAL_ENV_DEVICE}, & that file only exists for a config type that was actually built,
+#     so leaving it at 'nand' would dangle.
+#   - hach-recovery-image.bb's VAR_RECOVERY_IMAGES: var-recovery.bbclass bb.fatal()s on a missing artifact,
+#     so SPL-nand and u-boot.img-nand had to be dropped from that list.
+UBOOT_CONFIG = "sd"
+UBOOT_INITIAL_ENV_DEVICE = "sd"
+
+# Custom apps to append/remove placeholder
 #MACHINE_FEATURES:append = " "
+#CORE_IMAGE_EXTRA_INSTALL:remove = " "
+#DISTRO_FEATURES:remove = " "
 
 # Override WKS file to configure image partitioning for i.MX6ULL Hach products
 SOC_DEFAULT_WKS_FILE = "hach-imx-uboot-spl-bootpart.wks.in"
 
-# This is added at Variscite BSP layer 'variscite.inc'
-#   - 'packagegroup-tools-bluetooth' brings in bluetooth related packages that are not needed and located in,
-#       - meta-openembedded/meta-oe/recipes-connectivity/packagegroups/packagegroup-tools-bluetooth.bb
-CORE_IMAGE_EXTRA_INSTALL:remove = " \
-    packagegroup-tools-bluetooth \
-"
-
-# Disable virtualization features for i.MX6ULL based Hach products, This is added at Variscite BSP layer 'variscite.inc'
-DISTRO_FEATURES:remove = " virtualization cellular"
-
-#
 # Generic Linux Kernel DTS Name for all MACHINEs, Do Note that each MACHINE needs to have their hardware specific DTS
 # file in to respective MACHINE directory under kernel recipe override so that during runtime appropriate DTS will be
 # compiled and installed. ONLY Name is generic but not the content.
@@ -66,12 +68,6 @@ DISTRO_FEATURES:remove = " virtualization cellular"
 KERNEL_DEVICETREE = " \
      nxp/imx/hach_device.dtb \
 "
-
-# Enable TPM support via Variscite's include file
-require conf/machine/include/variscite-tpm.inc
-
-# Set default SDK path
-SDKPATH = "/opt/hachdev/sdk/hec/${PROJECT}/target"
 
 # Append project name to the image file name. This helps to easily identify images built for different projects.
 IMAGE_MACHINE_SUFFIX = "-${PROJECT}"

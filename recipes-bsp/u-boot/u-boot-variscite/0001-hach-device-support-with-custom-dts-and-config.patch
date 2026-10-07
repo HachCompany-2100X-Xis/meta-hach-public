@@ -1,26 +1,27 @@
-diff --git a/arch/arm/dts/Makefile b/arch/arm/dts/Makefile
-index f75f7800ec1..7e61351cfa5 100644
---- a/arch/arm/dts/Makefile
-+++ b/arch/arm/dts/Makefile
-@@ -1034,7 +1034,7 @@ dtb-$(CONFIG_MX6UL) += \
- 	imx6ul-var-som-concerto-board-emmc-sd-card.dtb \
- 	imx6ul-var-som-concerto-board-nand-sd-card.dtb \
- 	imx6ul-var-som-symphony-board-emmc-sd-card.dtb \
--	imx6ul-var-som-symphony-board-nand-sd-card.dtb \
-+	imx6ul-var-som-symphony-board-nand-sd-card.dtb
- 
- dtb-$(CONFIG_MX6ULL) += \
- 	imx6ull-14x14-evk.dtb \
-@@ -1062,7 +1062,8 @@ dtb-$(CONFIG_MX6ULL) += \
- 	imx6ulz-var-som-concerto-board-emmc-sd-card.dtb \
- 	imx6ulz-var-som-concerto-board-nand-sd-card.dtb \
- 	imx6ulz-var-som-symphony-board-emmc-sd-card.dtb \
--	imx6ulz-var-som-symphony-board-nand-sd-card.dtb
-+	imx6ulz-var-som-symphony-board-nand-sd-card.dtb \
-+	imx6ull-hach.dtb
- 
- dtb-$(CONFIG_ARCH_MX6) += \
- 	imx6q-apalis-eval.dtb \
+From 8be5a5f30b4aadad94d86f3955baef00d12637e3 Mon Sep 17 00:00:00 2001
+From: Devang Patel <dpatel@hach.com>
+Date: Sat, 26 Sep 2026 14:18:54 -0600
+Subject: [PATCH] hach: device support with custom dts and config
+
+Add the Hach board devicetree (imx6ull-hach) on top of Variscite's
+DART-6UL support, select it from the mmc defconfig, and set the Hach
+boot environment defaults in the board config header.
+
+The DTB no longer needs registering in arch/arm/dts/Makefile: since
+v2024.10 scripts/Makefile.dts derives dtb-y from CONFIG_DEFAULT_DEVICE_TREE,
+CONFIG_OF_LIST and CONFIG_SPL_OF_LIST, which is why Variscite's own entries
+were dropped from that Makefile.
+
+Upstream-Status: Inappropriate [product specific]
+---
+ arch/arm/dts/imx6ull-hach.dts         |  17 +
+ arch/arm/dts/imx6ull-hach.dtsi        | 563 ++++++++++++++++++++++++++
+ configs/imx6ul_var_dart_mmc_defconfig |  10 +-
+ include/configs/imx6ul_var_dart.h     |  15 +-
+ 4 files changed, 599 insertions(+), 6 deletions(-)
+ create mode 100644 arch/arm/dts/imx6ull-hach.dts
+ create mode 100644 arch/arm/dts/imx6ull-hach.dtsi
+
 diff --git a/arch/arm/dts/imx6ull-hach.dts b/arch/arm/dts/imx6ull-hach.dts
 new file mode 100644
 index 00000000000..4a8bc6b50ae
@@ -614,7 +615,7 @@ index 00000000000..7832fad024c
 +	};
 +};
 diff --git a/configs/imx6ul_var_dart_mmc_defconfig b/configs/imx6ul_var_dart_mmc_defconfig
-index 914c372126a..faebc81e31a 100644
+index 292fd0d5660..01a77991c18 100644
 --- a/configs/imx6ul_var_dart_mmc_defconfig
 +++ b/configs/imx6ul_var_dart_mmc_defconfig
 @@ -9,11 +9,12 @@ CONFIG_SPL_LIBGENERIC_SUPPORT=y
@@ -629,10 +630,10 @@ index 914c372126a..faebc81e31a 100644
 -CONFIG_DEFAULT_DEVICE_TREE="imx6ul-var-som-concerto-board-emmc-sd-card"
 +CONFIG_DEFAULT_DEVICE_TREE="imx6ull-hach"
 +CONFIG_DEFAULT_FDT_FILE="imx6ull-hach.dtb"
- CONFIG_SPL_TEXT_BASE=0x00908000
  CONFIG_SYS_MONITOR_LEN=409600
  CONFIG_SPL_MMC=y
-@@ -53,7 +54,7 @@ CONFIG_CMD_CACHE=y
+ CONFIG_SPL_SERIAL=y
+@@ -54,7 +55,7 @@ CONFIG_CMD_TPM=y
  CONFIG_CMD_EXT4_WRITE=y
  # CONFIG_ISO_PARTITION is not set
  CONFIG_OF_CONTROL=y
@@ -640,19 +641,19 @@ index 914c372126a..faebc81e31a 100644
 +CONFIG_OF_LIST=" imx6ull-hach"
  CONFIG_ENV_OVERWRITE=y
  CONFIG_ENV_IS_IN_MMC=y
- CONFIG_SYS_RELOC_GD_ENV_ADDR=y
-@@ -102,3 +103,6 @@ CONFIG_SPLASH_SOURCE=y
- CONFIG_VIDEO_LOGO_MAX_SIZE=0x180000
- CONFIG_BMP_24BPP=y
- # CONFIG_RANDOM_UUID is not set
+ CONFIG_ENV_RELOC_GD_ENV_ADDR=y
+@@ -112,3 +113,6 @@ CONFIG_BMP_24BPP=y
+ CONFIG_TPM=y
+ # CONFIG_SPL_SHA512 is not set
+ # CONFIG_SPL_SHA384 is not set
 +CONFIG_DM_RTC=y
 +CONFIG_RTC_PCF2131=y
 +CONFIG_RTC_EMULATION=y
 diff --git a/include/configs/imx6ul_var_dart.h b/include/configs/imx6ul_var_dart.h
-index 2c8def77a7b..7862a85aab1 100644
+index a2ec5b77dc6..8977355a59c 100644
 --- a/include/configs/imx6ul_var_dart.h
 +++ b/include/configs/imx6ul_var_dart.h
-@@ -120,8 +120,8 @@
+@@ -116,8 +116,8 @@
  	"script=boot.scr\0" \
  	"image=zImage\0" \
  	"console=ttymxc0\0" \
@@ -663,7 +664,7 @@ index 2c8def77a7b..7862a85aab1 100644
  	"fdt_addr=0x83000000\0" \
  	"fdt_high=0xffffffff\0" \
  	"initrd_high=0xffffffff\0" \
-@@ -222,8 +222,10 @@
+@@ -214,8 +214,10 @@
  			"if test -n \"${soc_type}\" && test -n \"${som}\" && " \
  			   "test -n \"${storage}\" && test -n \"${mmc0_dev}\" && test -n \"${carrier}\"; then " \
  				"if test -n \"${codec}\" && test \"${codec}\" = wm8731; then " \
@@ -674,7 +675,7 @@ index 2c8def77a7b..7862a85aab1 100644
  					"setenv fdt_file ${soc_type}-${som}-${carrier}-${storage}-${mmc0_dev}.dtb; " \
  				"fi; " \
  			"fi; " \
-@@ -231,7 +233,14 @@
+@@ -223,7 +225,14 @@
  			"if test \"${fdt_file}\" = undefined; then " \
  				"echo WARNING: Could not determine dtb to use; " \
  			"fi; " \

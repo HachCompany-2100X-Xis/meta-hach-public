@@ -9,10 +9,10 @@ FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 # Embed sdma-imx6q.bin into the kernel image for early synchronous load.
 DEPENDS += "firmware-imx"
 
-# Keep these defs here as reference.
-#SRCBRANCH = "lf-6.6.y_6.6.52-2.2.0_var01"
+# Keep these defs here as reference - they are set by linux-variscite-imx_6.18.bb.
+#SRCBRANCH = "lf-6.18.y_6.18.20-2.0.0_var01"
 #SRC_URI = "${KERNEL_SRC};branch=${SRCBRANCH}"
-#SRCREV = "f12bfe6d61b105c95184b7d4015e9969c2a8a622"
+#SRCREV = "0cc0030d66de5b206dc2665e1dda129bb338570c"
 
 BASE_DTSI ?= "hach.dtsi"
 HACH_DTS_FILENAME = "hach_device.dts"
@@ -26,26 +26,24 @@ SRC_URI:append = " \
     file://${BASE_DTSI} \
     file://${HACH_DTS_FILENAME} \
     \
-    file://0006-dmaengine-imx-sdma-enable-clocks-in-suspend-resume.patch \
-    file://0007-rtc-pcf2131-only-register-watchdog-if-reset-source-enabled.patch \
+    file://0001-dmaengine-imx-sdma-enable-clocks-in-suspend-resume.patch \
 "
 
 KBUILD_DEFCONFIG:imx6ul-var-dart = ""
 KBUILD_DEFCONFIG:${MACHINE} = ""
 
 # This is the kernel version we use. Keep it commented out, it is here only for information of the kernel version.
-#LINUX_VERSION = "6.6.52"
+#LINUX_VERSION = "6.18.20"
 LINUX_VERSION_EXTENSION = "-hach-${MACHINE}"
 
 # 1. Ensure the dependency is staged before kernel configuration, so the .bin file is available for copying into the
 #    kernel source tree.
 #
-# NOTE: There are two recipes, 'linuxs-firmware' & 'firmware-imx' that can provide the sdma-imx6q.bin firmware. The 
-#       'firmware-imx' is the one we want to use for embedding into the kernel, so we set the dependency on it here. 
-#       If 'linux-firmware' is used instead, make sure to set IMX_USE_LINUX_FIRMWARE_SDMA=1 in local.conf OR .bbappend 
-#       OR MACHINE INC file 'hec.inc' to ensure the .bin file is removed from 'firmware-imx' and only provided by 
-#       'linux-firmware'. This IMX_USE_LINUX_FIRMWARE_SDMA variable is checked in the 'firmware-imx' recipe to determine
-#       whether to remove the .bin file from that package or not.
+# NOTE: Both 'linux-firmware' and 'firmware-imx' can provide sdma-imx6q.bin. firmware-imx's do_install DELETES it when
+#       IMX_USE_LINUX_FIRMWARE_SDMA is non-zero, and the recipe itself defaults that to "1". We get the file anyway
+#       because meta-imx/meta-imx-bsp/conf/layer.conf pins IMX_USE_LINUX_FIRMWARE_SDMA = "0" with a hard assignment at
+#       layer-config scope, which beats the recipe default. Verified still present in wrynose (meta-imx-bsp layer.conf:55).
+#       If that ever changes, do_configure:prepend below fails loudly and the fix is to set it back to "0" in hec.inc.
 do_configure[depends] += "firmware-imx:do_populate_sysroot"
 
 # 2. Dynamically copy from the sysroot to the kernel source during the configure step, ensuring the firmware is available
@@ -73,8 +71,8 @@ do_configure:prepend() {
 
 # Install HACH's base DTSI & DTS files to the kernel source tree so they can be used for building the device tree blobs.
 do_configure:append() {
-    cp ${WORKDIR}/${BASE_DTSI}         ${S}/${DTS_KERNEL_SRC_LOCATION}
-    cp ${WORKDIR}/${HACH_DTS_FILENAME} ${S}/${DTS_KERNEL_SRC_LOCATION}
+    cp ${UNPACKDIR}/${BASE_DTSI}         ${S}/${DTS_KERNEL_SRC_LOCATION}
+    cp ${UNPACKDIR}/${HACH_DTS_FILENAME} ${S}/${DTS_KERNEL_SRC_LOCATION}
 }
 
 COMPATIBLE_MACHINE = ".*" 
