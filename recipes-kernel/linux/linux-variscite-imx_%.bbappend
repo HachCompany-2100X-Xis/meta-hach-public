@@ -14,7 +14,7 @@ DEPENDS += "firmware-imx"
 #SRC_URI = "${KERNEL_SRC};branch=${SRCBRANCH}"
 #SRCREV = "0cc0030d66de5b206dc2665e1dda129bb338570c"
 
-BASE_DTSI ?= "hach.dtsi"
+BASE_DTSI ?= "hach_rev3.dtsi"
 HACH_DTS_FILENAME = "hach_device.dts"
 DTS_KERNEL_SRC_LOCATION ?= "arch/arm/boot/dts/nxp/imx"
 
