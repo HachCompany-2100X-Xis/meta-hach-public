@@ -11,7 +11,7 @@
 
 /dts-v1/;
 
-#include "hach.dtsi"
+#include "hach_rev3.dtsi"
 
 / {
 	model = "Hach DART-6UL with i.MX6ULL, eMMC, SD card & WM8904 codec on Hach products";
