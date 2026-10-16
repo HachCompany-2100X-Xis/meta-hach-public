@@ -27,11 +27,15 @@ IMAGE_INSTALL += " \
 # Its eMMC SKU i.MX6ULL SOM
 IMAGE_FSTYPES:remove = "ubi multiubi"
 
+# '-f' keeps this re-runnable: do_image can execute against a rootfs a previous do_image already stripped, leaving the
+# glob unexpanded and nothing to remove.
 systemd_disable_vt () {
-    rm ${IMAGE_ROOTFS}${sysconfdir}/systemd/system/getty.target.wants/getty@tty*.service
+    rm -f ${IMAGE_ROOTFS}${sysconfdir}/systemd/system/getty.target.wants/getty@tty*.service
 }
 
-IMAGE_PREPROCESS_COMMAND:append = " ${@ 'systemd_disable_vt;' if bb.utils.contains('DISTRO_FEATURES', 'systemd', True, False, d) and bb.utils.contains('USE_VT', '0', True, False, d) else ''} "
+IMAGE_PREPROCESS_COMMAND:append = " ${@ 'systemd_disable_vt;' \
+    if bb.utils.contains('DISTRO_FEATURES', 'systemd', True, False, d) \
+        and bb.utils.contains('USE_VT', '0', True, False, d) else ''} "
 
 IMAGE_POSTPROCESS_COMMAND += "fix_filename"
 fix_filename(){

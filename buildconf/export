@@ -7,7 +7,6 @@ CRBFL="\e[31m\e[1m\e[5m"; LF="\n"; TB="\t";
 
 # defaults:
 PROJECT_NAME=""
-PREMIRROR_URL=""
 LAYER="public"
 QEMU_MACHINE="qemux86-64"
 
@@ -54,7 +53,6 @@ usage() {
         echo -e "${TB}${TB}• ${name}: ${description}"
     done
 
-    echo -e "${TB}-p [premirror URL] \t\tdefault: \"${CM}${PREMIRROR_URL}${CE}\""
     echo -e "${TB}-q \t\t\t\tbuild for qemu (ie. \"host build\") instead of real hardware"
     echo -e "${TB}-o \t\t\t\tbuild the open source public layer only"
     echo -e "${TB}-s \t\t\t\trepo init/sync Yocto metadata for project"
@@ -114,9 +112,6 @@ main(){
     while [ $# -gt 0 ]; do
         case $1 in
             -\?) usage ;;
-            -p) PREMIRROR_URL="$2"
-            shift
-            ;;
             -m) if [[ "$2" == "" ]]; then
                     echo -e "${CRBFL}ERROR: When using the \"-m\" option, a Project (DISTRO/MACHINE) name is required.${CE}"
                     usage
@@ -245,10 +240,6 @@ main(){
     if [[ "$QEMU_BUILD" == "true" ]]; then
         # add a MACHINE=${QEMU_MACHINE} line after the MACHINE??= line
         sed -i "/^MACHINE ??=/a MACHINE = \"${QEMU_MACHINE}\"" conf/local.conf 
-    fi
-
-    if [[ ! -z "$PREMIRROR_URL" ]]; then
-        sed -e "s,SOURCE_MIRROR_URL.*,SOURCE_MIRROR_URL = \"$PREMIRROR_URL\"," -i conf/local.conf
     fi
 }
 
