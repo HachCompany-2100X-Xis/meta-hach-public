@@ -271,6 +271,11 @@
 		// Charge terminates when the constant-voltage phase current drops below this value (in uA) - 128 mA.
 		ti,termination-current = <128000>;
 
+		// Restart charging only once the battery falls 200 mV below the regulation voltage (3.992 V), not the chip's
+		// 100 mV default. After termination a pack can relax to just above 4.092 V; the chip then cycles between done
+		// and charging about once a second, and the resulting uevent flood exhausted RAM. Needs kernel patch 0010.
+		ti,recharge-threshold-microvolt = <200000>;
+
 		// maximum charge current during precharge phase (in uA)
 		ti,precharge-current = <128000>;
 
