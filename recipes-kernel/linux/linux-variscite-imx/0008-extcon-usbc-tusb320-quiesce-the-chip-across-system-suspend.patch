@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Devang Patel <dpatel@hach.com>
+Date: Tue, 03 Nov 2026 10:43:31 -0700
+Subject: [PATCH] extcon: usbc-tusb320: quiesce the chip across system suspend
+
+The driver has no system-sleep callbacks. Its threaded interrupt handler and
+the DFP debounce work added by the DRP debounce patch both read the chip over
+I2C, and neither stops when the system suspends: a plug or unplug while the
+system is going down runs them in the middle of the I2C controller's own
+suspend, where a transfer can collide with the controller being shut down.
+
+Add suspend/resume callbacks.
+
+On suspend, disable the interrupt (waiting for a running thread) and cancel
+the debounce work, remembering whether a host-role debounce was pending.
+
+On resume:
+ - restart a debounce that suspend cut short. The interrupt that started it
+   had already cleared the chip's status, so nothing else would commit the
+   host role. The work re-reads the live state, so it only commits the role
+   if DFP is still resolved; it is re-armed before the state update so that a
+   newer non-DFP event, which cancels the debounce, takes precedence.
+ - run the state update once, so an attach or detach that happened while
+   suspended is still reported. It goes through the normal path, so a DFP
+   resolution is still debounced.
+ - re-enable the interrupt last. An edge latched while it was disabled is
+   replayed on enable_irq(); by then the status is already handled and
+   cleared, so the replay and the explicit update cannot apply the same
+   change twice.
+
+Depends on the DRP debounce patch for debounce_work.
+
+Upstream-Status: Inappropriate [product specific]
+
+Signed-off-by: Devang Patel <dpatel@hach.com>
+---
+  drivers/extcon/extcon-usbc-tusb320.c |   56 +++++++++++++++++++++++++++++++++++
+  1 file changed, 56 insertions(+)
+
+diff --git a/drivers/extcon/extcon-usbc-tusb320.c b/drivers/extcon/extcon-usbc-tusb320.c
+--- a/drivers/extcon/extcon-usbc-tusb320.c
++++ b/drivers/extcon/extcon-usbc-tusb320.c
+@@ -103,6 +103,8 @@
+ 	struct fwnode_handle *connector_fwnode;
+ 	struct usb_role_switch *role_sw;
+ 	struct delayed_work debounce_work;
++	/* A host-role debounce was pending when the system suspended. */
++	bool debounce_on_resume;
+ };
+ 
+ static const char * const tusb_attached_states[] = {
+@@ -726,6 +728,59 @@
+ 	tusb320_typec_remove(priv);
+ }
+ 
++static int tusb320_suspend(struct device *dev)
++{
++	struct i2c_client *client = to_i2c_client(dev);
++	struct tusb320_priv *priv = i2c_get_clientdata(client);
++
++	/*
++	 * Stop talking to the chip for the rest of system suspend. Both the
++	 * interrupt thread and the DFP debounce work read it over I2C, and a
++	 * plug/unplug during suspend would otherwise have them racing the bus
++	 * controller's own suspend. disable_irq() waits for a running thread.
++	 */
++	disable_irq(client->irq);
++	priv->debounce_on_resume =
++		cancel_delayed_work_sync(&priv->debounce_work);
++
++	return 0;
++}
++
++static int tusb320_resume(struct device *dev)
++{
++	struct i2c_client *client = to_i2c_client(dev);
++	struct tusb320_priv *priv = i2c_get_clientdata(client);
++
++	/*
++	 * Restart a host-role debounce that suspend cut short. The interrupt
++	 * that started it already cleared the chip's status, so nothing else
++	 * would commit the role. The work re-reads the live state and only
++	 * commits it if DFP is still resolved. Re-armed before the state update
++	 * below, so a newer non-DFP event, which cancels the debounce, wins.
++	 */
++	if (priv->debounce_on_resume) {
++		priv->debounce_on_resume = false;
++		mod_delayed_work(system_wq, &priv->debounce_work,
++				 msecs_to_jiffies(TUSB320_HOST_DEBOUNCE_MS));
++	}
++
++	/*
++	 * A plug/unplug while suspended left the interrupt status set in the
++	 * chip. Handle it now so the change is not lost; this goes through the
++	 * normal path, so a DFP resolution is still debounced. Done before the
++	 * interrupt is re-enabled: an edge latched while it was disabled is
++	 * replayed on enable_irq(), and by then the status is already handled
++	 * and cleared, so the two cannot apply the same change twice.
++	 */
++	tusb320_state_update_handler(priv, false);
++
++	enable_irq(client->irq);
++
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(tusb320_pm_ops, tusb320_suspend, tusb320_resume);
++
+ static const struct of_device_id tusb320_extcon_dt_match[] = {
+ 	{ .compatible = "ti,tusb320", .data = &tusb320_ops, },
+ 	{ .compatible = "ti,tusb320l", .data = &tusb320l_ops, },
+@@ -739,6 +794,7 @@
+ 	.driver		= {
+ 		.name	= "extcon-tusb320",
+ 		.of_match_table = tusb320_extcon_dt_match,
++		.pm	= pm_sleep_ptr(&tusb320_pm_ops),
+ 	},
+ };
+ 
+--
+2.43.0
