@@ -27,6 +27,9 @@ SRC_URI:append = " \
     file://${HACH_DTS_FILENAME} \
     \
     file://0001-dmaengine-imx-sdma-enable-clocks-in-suspend-resume.patch \
+    file://0007-i2c-imx-mark-the-adapter-suspended-before-gating-the-clock.patch \
+    file://0009-usb-chipidea-do-not-flush-the-frozen-otg-workqueue-in-suspend.patch \
+    file://0010-power-supply-bq25890-make-the-recharge-threshold-configurable.patch \
 "
 
 KBUILD_DEFCONFIG:imx6ul-var-dart = ""

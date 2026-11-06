@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Devang Patel <dpatel@hach.com>
+Date: Tue, 03 Nov 2026 10:43:31 -0700
+Subject: [PATCH] i2c: imx: mark the adapter suspended before gating the clock
+
+i2c_imx_suspend_noirq() gates the controller clock through
+pm_runtime_force_suspend() and only then calls i2c_mark_adapter_suspended().
+pm_runtime_force_suspend() runs the runtime-suspend callback whatever the
+usage count, so a transfer that a client driver started before this point -
+from an interrupt thread or a work item reacting to an event during system
+suspend - is still running when its clock is switched off. The controller
+interrupt is IRQF_NO_SUSPEND, so that transfer and its interrupt handler go on
+to read I2SR/I2CR with the clock gated: the access stalls the bus and the CPU
+hangs with every rail still up. Nothing short of removing power recovers it.
+
+Seen on an i.MX6ULL board whose I2C2 carries a BQ25890 charger and a TUSB320
+Type-C controller: unplugging the charger while the system suspends wakes both
+drivers, and the console stops at
+
+  imx-i2c 21a4000.i2c: PM: calling i2c_imx_suspend_noirq
+
+Mark the adapter suspended first, as the DesignWare, STM32F7 and R-Car drivers
+do. That takes the bus lock, so it waits for the transfer in flight - which
+completes normally, its interrupt still being live - and makes any later
+transfer fail with -ESHUTDOWN. Gate the clock only after that. If
+pm_runtime_force_suspend() fails, mark the adapter resumed again: the PM core
+then aborts the suspend without calling this device's resume_noirq, and the
+adapter must not stay blocked.
+
+Resume already restores the clock before marking the adapter resumed.
+
+The 6.6 driver did not gate the clock in its noirq callback; the race came in
+with the runtime-PM rework of the suspend path.
+
+Upstream-Status: Pending
+
+Signed-off-by: Devang Patel <dpatel@hach.com>
+---
+  drivers/i2c/busses/i2c-imx.c |   17 +++++++++++++----
+  1 file changed, 13 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/i2c/busses/i2c-imx.c b/drivers/i2c/busses/i2c-imx.c
+--- a/drivers/i2c/busses/i2c-imx.c
++++ b/drivers/i2c/busses/i2c-imx.c
+@@ -2101,13 +2101,22 @@
+ 	struct imx_i2c_struct *i2c_imx = dev_get_drvdata(dev);
+ 	int ret;
+ 
++	/*
++	 * Mark the adapter suspended before gating the clock. This takes the
++	 * bus lock, so it waits for a transfer still in flight - for instance
++	 * one issued by a client driver that is reacting to an interrupt or a
++	 * work item during system suspend - and makes any later transfer fail
++	 * with -ESHUTDOWN. Gating the clock first lets that transfer go on to
++	 * access the controller with its clock off, which stalls the bus and
++	 * hangs the CPU.
++	 */
++	i2c_mark_adapter_suspended(&i2c_imx->adapter);
++
+ 	ret = pm_runtime_force_suspend(dev);
+ 	if (ret)
+-		return ret;
+-
+-	i2c_mark_adapter_suspended(&i2c_imx->adapter);
++		i2c_mark_adapter_resumed(&i2c_imx->adapter);
+ 
+-	return 0;
++	return ret;
+ }
+ static int __maybe_unused i2c_imx_resume_noirq(struct device *dev)
+ {
+--
+2.43.0

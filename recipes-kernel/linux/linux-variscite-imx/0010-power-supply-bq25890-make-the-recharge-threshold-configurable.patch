@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Devang Patel <dpatel@hach.com>
+Date: Wed, 04 Nov 2026 14:30:00 -0700
+Subject: [PATCH] power: supply: bq25890: make the recharge threshold configurable
+
+The BQ25890 restarts charging once the battery falls below the regulation
+voltage by VRECHG, either 100 mV (the reset default) or 200 mV. The driver
+never sets the bit, so every board gets 100 mV.
+
+That is too narrow for a pack whose terminal voltage, after charge
+termination, relaxes to just above the threshold. The chip then cycles
+between "charge termination done" and "fast charging" about once a second,
+raising an interrupt each time. Every interrupt ends in
+power_supply_changed(), each uevent reads every property back over I2C, and
+user space cannot keep up.
+
+Seen on an i.MX6ULL board with VREG 4.192 V: a pack that stopped taking
+current at 4.104 V, 12 mV above the 4.092 V threshold, held REG0B flipping
+between 0x76 and 0x7e, about 300,000 charger interrupts in 29 hours. The
+udev event queue never drained, systemd-udevd grew to 390 MB of a 490 MB
+system, and the OOM killer took the product application. Setting VRECHG to
+200 mV by hand stopped it at once: no interrupts, and the queue emptied.
+
+Add an optional "ti,recharge-threshold-microvolt" property, 100000 or
+200000, and write it with the rest of the init data so it is restored after
+the chip reset at probe and stays coherent with the regmap cache. Writing it
+from outside the driver does not hold: REG06 also carries VREG and BATLOWV,
+and the next driver write to that register puts the cached value back.
+
+Without the property the driver writes 0, the chip's reset default, so
+existing boards are unchanged. Any other value fails the probe rather than
+being rounded, since the two settings behave very differently.
+
+Upstream-Status: Inappropriate [product specific binding]
+
+Signed-off-by: Devang Patel <dpatel@hach.com>
+---
+ drivers/power/supply/bq25890_charger.c | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/drivers/power/supply/bq25890_charger.c b/drivers/power/supply/bq25890_charger.c
+index 868e86e..e3c014e 100644
+--- a/drivers/power/supply/bq25890_charger.c
++++ b/drivers/power/supply/bq25890_charger.c
+@@ -91,6 +91,7 @@ struct bq25890_init_data {
+ 	u8 treg;	/* thermal regulation threshold */
+ 	u8 rbatcomp;	/* IBAT sense resistor value    */
+ 	u8 vclamp;	/* IBAT compensation voltage limit */
++	u8 vrechg;	/* recharge threshold below VREG */
+ };
+ 
+ struct bq25890_state {
+@@ -915,6 +916,7 @@ static int bq25890_rw_init_data(struct bq25890_device *bq)
+ 		{F_TREG,	 &bq->init_data.treg},
+ 		{F_BATCMP,	 &bq->init_data.rbatcomp},
+ 		{F_VCLAMP,	 &bq->init_data.vclamp},
++		{F_VRECHG,	 &bq->init_data.vrechg},
+ 	};
+ 
+ 	for (i = 0; i < ARRAY_SIZE(init_data); i++) {
+@@ -1386,6 +1388,28 @@ static int bq25890_fw_read_u32_props(struct bq25890_device *bq)
+ 						       props[i].tbl_id);
+ 	}
+ 
++	/*
++	 * The chip only offers two recharge thresholds, 100 mV (its reset
++	 * default) and 200 mV below the regulation voltage, so take them
++	 * literally rather than through a range table.
++	 */
++	init->vrechg = 0;
++	ret = device_property_read_u32(bq->dev,
++				       "ti,recharge-threshold-microvolt",
++				       &property);
++	if (ret == 0) {
++		if (property == 100000) {
++			init->vrechg = 0;
++		} else if (property == 200000) {
++			init->vrechg = 1;
++		} else {
++			dev_err(bq->dev,
++				"ti,recharge-threshold-microvolt must be 100000 or 200000, not %u\n",
++				property);
++			return -EINVAL;
++		}
++	}
++
+ 	return 0;
+ }
+ 
+-- 
+2.43.0
+

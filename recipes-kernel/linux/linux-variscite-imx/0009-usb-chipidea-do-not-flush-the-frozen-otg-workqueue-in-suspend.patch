@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Devang Patel <dpatel@hach.com>
+Date: Tue, 03 Nov 2026 15:10:00 -0700
+Subject: [PATCH] usb: chipidea: do not flush the frozen OTG workqueue in suspend
+
+ci_suspend() starts with flush_workqueue(ci->wq). That workqueue is created
+with create_freezable_workqueue(), and system suspend freezes it before any
+device suspend callback runs: the freezer waits for the work already queued to
+finish, then holds back everything queued after. A cable event that arrives in
+the window between the freeze and ci_suspend() - the extcon notifier calls
+ci_irq(), which queues ci->work through ci_otg_queue_work() - is therefore
+held back until the system thaws, and the flush waits for it. The system
+never thaws, because it is waiting for the flush: the suspend stalls for good,
+with user space frozen and the display dark. Only removing power recovers it.
+
+Seen on an i.MX6ULL board whose USB OTG port takes VBUS and ID from a TUSB320
+Type-C controller over extcon. Plugging a charger while the system suspends
+leaves the console at
+
+  ci_hdrc ci_hdrc.0: PM: calling platform_pm_suspend
+
+with the kernel still running (TUSB320 attach/detach messages keep arriving)
+but suspend never progressing.
+
+The flush cannot do useful work at this point anyway: anything it could wait
+for has either already run (queued before the freeze) or cannot run (queued
+after it). Replace it with a check for pending work and refuse the suspend
+with -EBUSY when there is some. The PM core then resumes the devices already
+suspended and thaws the tasks; the work runs and applies the new cable state,
+and the next suspend attempt starts with nothing pending. A cable change during
+suspend is a reason to stay awake, so aborting is the right outcome, not just a
+way out of the deadlock.
+
+The flush is dropped rather than kept for the case where nothing is pending.
+There it would have nothing to wait for, and a cable event landing between
+the check and the flush would bring the deadlock back. Such an event stays
+queued across the suspend and runs after resume.
+
+ci_otg_queue_work() leaves the controller interrupt disabled until the work
+runs; with the suspend refused, the work runs straight after the thaw and
+re-enables it, as it would on any other path.
+
+Upstream-Status: Pending
+
+Signed-off-by: Devang Patel <dpatel@hach.com>
+---
+ drivers/usb/chipidea/core.c | 20 ++++++++++++++++++--
+ 1 file changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/usb/chipidea/core.c b/drivers/usb/chipidea/core.c
+index 5f1c321..310c710 100644
+--- a/drivers/usb/chipidea/core.c
++++ b/drivers/usb/chipidea/core.c
+@@ -1402,8 +1402,24 @@ static int ci_suspend(struct device *dev)
+ {
+ 	struct ci_hdrc *ci = dev_get_drvdata(dev);
+ 
+-	if (ci->wq)
+-		flush_workqueue(ci->wq);
++	/*
++	 * ci->wq is freezable and is frozen by now. Work queued before the
++	 * freeze has already run; work still pending is a cable event that
++	 * arrived during this suspend and cannot run until the system thaws,
++	 * so flushing it would wait forever. Refuse the suspend instead: the
++	 * PM core resumes the system, the work handles the new cable state,
++	 * and the next suspend attempt starts clean.
++	 *
++	 * There is deliberately no flush when nothing is pending: it would
++	 * have nothing to wait for, and an event landing between the check
++	 * and the flush would deadlock it again. Such an event stays queued
++	 * across the suspend and runs after resume.
++	 */
++	if (ci->wq && work_pending(&ci->work)) {
++		dev_dbg(dev, "cable event pending, aborting suspend\n");
++		return -EBUSY;
++	}
++
+ 	/*
+ 	 * Controller needs to be active during suspend, otherwise the core
+ 	 * may run resume when the parent is at suspend if other driver's
+-- 
+2.43.0
+
