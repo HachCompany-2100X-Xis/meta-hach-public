@@ -1,0 +1,264 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alex Kaiser <alex.kaiser@hach.com>
+Date: Wed, 11 Nov 2026 18:31:15 -0700
+Subject: [PATCH] extcon: usbc-tusb320: re-arm the CC state machine when an
+ accessory latches
+
+In DRP mode the TUSB320L presents Rp while it toggles. If it sees Rd-like
+loading on both CC pins at that moment it enters Attached.Accessory as a
+debug accessory (REG08 ACCESSORY_CONNECTED = 110b) and stays there. In that
+state it keeps presenting Rp, so a host it is later plugged into never sees
+Rd and never turns VBUS on, and the chip raises no interrupt for the new
+connection. The port is dead, neither charging nor connecting, until the
+chip is reset. That reset is why a cable present at boot works: probe
+resets the chip.
+
+Seen on i.MX6ULL boards with a TUSB320L behind a USB-C receptacle. One
+board entered the debug accessory state 0.2 s after every unplug, including
+with an empty receptacle, so every later plug-in into a Windows laptop
+failed. A second board entered it once while entering system suspend with
+an empty receptacle. Disabling the CC terminations through I2C
+(REG0A DISABLE_TERM) and enabling them again took both boards out of the
+state; plugged into the laptop they then attached as UFP, the host turned
+VBUS on and the gadget enumerated at high speed.
+
+Nothing on these boards uses an audio or debug accessory. So while the chip
+reports an accessory, restart its CC state machine every second by pulsing
+DISABLE_TERM, which leaves the mode and DRP toggling intact so both host
+(USB stick) and device (PC) attachments keep working. Stop when a real
+attachment is reported, cancel across suspend and restart on resume, since
+a latched chip raises no interrupt of its own. State changes during the
+re-arm cycle are logged at debug level, so a board that keeps returning to
+the accessory state with nothing attached does not flood the log. Only the
+TUSB320L has DISABLE_TERM; the TUSB320 is unchanged.
+
+This does not help host mode on a board whose own CC lines carry Rd-like
+loading: a USB stick adds Rd on one pin, the board load sits on the other,
+and the chip reports a debug accessory for the stick as well. On the board
+that latched after every unplug, a stick was still not powered with the
+Rp advertisement raised to 3 A. On a board without that loading, a stick
+attached as DFP at boot and after a CC detach and re-attach, and the
+re-arm never ran. Three suspend and resume cycles with the re-arm active
+all completed.
+
+Upstream-Status: Inappropriate [assumes no accessory support]
+
+Signed-off-by: Alex Kaiser <alex.kaiser@hach.com>
+---
+ drivers/extcon/extcon-usbc-tusb320.c | 116 ++++++++++++++++++++++++++++++++++-
+ 1 file changed, 113 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/extcon/extcon-usbc-tusb320.c b/drivers/extcon/extcon-usbc-tusb320.c
+index 3d05b81..40ec1eb 100644
+--- a/drivers/extcon/extcon-usbc-tusb320.c
++++ b/drivers/extcon/extcon-usbc-tusb320.c
+@@ -68,6 +68,19 @@
+  */
+ #define TUSB320_HOST_DEBOUNCE_MS		300
+ 
++/*
++ * Accessory re-arm. In DRP the chip sources Rp while toggling; if it then sees
++ * Rd-like loading on both CC pins it enters Attached.Accessory (debug
++ * accessory) and stays there: later plug-ins raise no interrupt, a host never
++ * sees Rd so it never turns VBUS on, and the port is dead until the chip is
++ * reset. Some boards reach this with an empty receptacle, on unplug or across
++ * suspend. No accessory is supported, so while the chip reports one, briefly
++ * disable the CC terminations to restart the state machine, every
++ * TUSB320_ACC_REARM_MS.
++ */
++#define TUSB320_ACC_REARM_MS			1000
++#define TUSB320L_ACC_TERM_OFF_MS		100
++
+ enum tusb320_attached_state {
+ 	TUSB320_ATTACHED_STATE_NONE,
+ 	TUSB320_ATTACHED_STATE_DFP,
+@@ -88,6 +101,7 @@ struct tusb320_ops {
+ 	int (*set_mode)(struct tusb320_priv *priv, enum tusb320_mode mode);
+ 	int (*get_revision)(struct tusb320_priv *priv, unsigned int *revision);
+ 	int (*set_source_pref)(struct tusb320_priv *priv, int prefer_role);
++	int (*rearm)(struct tusb320_priv *priv);
+ };
+ 
+ struct tusb320_priv {
+@@ -105,6 +119,10 @@ struct tusb320_priv {
+ 	struct delayed_work debounce_work;
+ 	/* A host-role debounce was pending when the system suspended. */
+ 	bool debounce_on_resume;
++	/* Restarts the CC state machine while an accessory is reported. */
++	struct delayed_work acc_work;
++	/* In an accessory re-arm cycle; its state changes are not logged. */
++	bool acc_rearming;
+ };
+ 
+ static const char * const tusb_attached_states[] = {
+@@ -249,6 +267,26 @@ static int tusb320l_set_source_pref(struct tusb320_priv *priv, int prefer_role)
+ 				 FIELD_PREP(TUSB320L_REGA_SOURCE_PREF, src_pref));
+ }
+ 
++/*
++ * Restart the CC state machine without touching the mode: drop the CC
++ * terminations so the chip goes to Unattached, then restore them so it
++ * resumes DRP toggling and can detect the next attach.
++ */
++static int tusb320l_rearm(struct tusb320_priv *priv)
++{
++	int ret;
++
++	ret = regmap_write_bits(priv->regmap, TUSB320_REGA,
++				TUSB320L_REGA_DISABLE_TERM, 1);
++	if (ret)
++		return ret;
++
++	msleep(TUSB320L_ACC_TERM_OFF_MS);
++
++	return regmap_write_bits(priv->regmap, TUSB320_REGA,
++				 TUSB320L_REGA_DISABLE_TERM, 0);
++}
++
+ static struct tusb320_ops tusb320_ops = {
+ 	.set_mode = tusb320_set_mode,
+ };
+@@ -257,6 +295,7 @@ static struct tusb320_ops tusb320l_ops = {
+ 	.set_mode = tusb320l_set_mode,
+ 	.get_revision = tusb320l_get_revision,
+ 	.set_source_pref = tusb320l_set_source_pref,
++	.rearm = tusb320l_rearm,
+ };
+ 
+ static int tusb320_set_adv_pwr_mode(struct tusb320_priv *priv)
+@@ -315,8 +354,13 @@ static void tusb320_extcon_irq_handler(struct tusb320_priv *priv, u8 reg)
+ 	state = FIELD_GET(TUSB320_REG9_ATTACHED_STATE, reg);
+ 	polarity = !!(reg & TUSB320_REG9_CABLE_DIRECTION);
+ 
+-	pr_info("attached state: %s, polarity: %d\n",
+-		tusb_attached_states[state], polarity);
++	if (priv->acc_rearming && (state == TUSB320_ATTACHED_STATE_ACC ||
++				   state == TUSB320_ATTACHED_STATE_NONE))
++		dev_dbg(priv->dev, "attached state: %s, polarity: %d\n",
++			tusb_attached_states[state], polarity);
++	else
++		pr_info("attached state: %s, polarity: %d\n",
++			tusb_attached_states[state], polarity);
+ 
+ 	extcon_set_state(priv->edev, EXTCON_USB,
+ 			 state == TUSB320_ATTACHED_STATE_UFP);
+@@ -431,6 +475,8 @@ static void tusb320_typec_irq_handler(struct tusb320_priv *priv, u8 reg9)
+ 
+ static void tusb320_apply_state(struct tusb320_priv *priv, unsigned int reg)
+ {
++	unsigned int state = FIELD_GET(TUSB320_REG9_ATTACHED_STATE, reg);
++
+ 	tusb320_extcon_irq_handler(priv, reg);
+ 
+ 	/*
+@@ -439,6 +485,55 @@ static void tusb320_apply_state(struct tusb320_priv *priv, unsigned int reg)
+ 	 */
+ 	if (priv->port)
+ 		tusb320_typec_irq_handler(priv, reg);
++
++	if (!priv->ops->rearm)
++		return;
++
++	if (state == TUSB320_ATTACHED_STATE_ACC) {
++		if (!priv->acc_rearming) {
++			dev_info(priv->dev,
++				 "accessory reported, re-arming CC every %u ms until it clears\n",
++				 TUSB320_ACC_REARM_MS);
++			priv->acc_rearming = true;
++		}
++		mod_delayed_work(system_wq, &priv->acc_work,
++				 msecs_to_jiffies(TUSB320_ACC_REARM_MS));
++	} else if (state != TUSB320_ATTACHED_STATE_NONE) {
++		/* A real attach ends the re-arm cycle. */
++		priv->acc_rearming = false;
++		cancel_delayed_work(&priv->acc_work);
++	}
++}
++
++static void tusb320_acc_work(struct work_struct *work)
++{
++	struct tusb320_priv *priv =
++		container_of(work, struct tusb320_priv, acc_work.work);
++	unsigned int reg;
++	int ret;
++
++	if (regmap_read(priv->regmap, TUSB320_REG9, &reg)) {
++		dev_err(priv->dev, "accessory re-arm: i2c read failed\n");
++		return;
++	}
++
++	if (FIELD_GET(TUSB320_REG9_ATTACHED_STATE, reg) !=
++	    TUSB320_ATTACHED_STATE_ACC)
++		return;
++
++	ret = priv->ops->rearm(priv);
++	if (ret) {
++		dev_err(priv->dev, "accessory re-arm failed: %d\n", ret);
++		return;
++	}
++
++	/*
++	 * The re-arm normally raises interrupts that reschedule this work if
++	 * the accessory comes back. Check again regardless, in case the chip
++	 * goes straight back without reporting a change.
++	 */
++	mod_delayed_work(system_wq, &priv->acc_work,
++			 msecs_to_jiffies(TUSB320_ACC_REARM_MS));
+ }
+ 
+ static void tusb320_debounce_work(struct work_struct *work)
+@@ -640,6 +735,9 @@ static int tusb320_probe(struct i2c_client *client)
+ 	priv->dev = &client->dev;
+ 	i2c_set_clientdata(client, priv);
+ 
++	/* Before the first state update, which may schedule it. */
++	INIT_DELAYED_WORK(&priv->acc_work, tusb320_acc_work);
++
+ 	priv->regmap = devm_regmap_init_i2c(client, &tusb320_regmap_config);
+ 	if (IS_ERR(priv->regmap))
+ 		return PTR_ERR(priv->regmap);
+@@ -714,8 +812,10 @@ static int tusb320_probe(struct i2c_client *client)
+ 					tusb320_irq_handler,
+ 					IRQF_ONESHOT | irq_trigger_type,
+ 					client->name, priv);
+-	if (ret)
++	if (ret) {
++		cancel_delayed_work_sync(&priv->acc_work);
+ 		tusb320_typec_remove(priv);
++	}
+ 
+ 	return ret;
+ }
+@@ -725,6 +825,7 @@ static void tusb320_remove(struct i2c_client *client)
+ 	struct tusb320_priv *priv = i2c_get_clientdata(client);
+ 
+ 	cancel_delayed_work_sync(&priv->debounce_work);
++	cancel_delayed_work_sync(&priv->acc_work);
+ 	tusb320_typec_remove(priv);
+ }
+ 
+@@ -742,6 +843,7 @@ static int tusb320_suspend(struct device *dev)
+ 	disable_irq(client->irq);
+ 	priv->debounce_on_resume =
+ 		cancel_delayed_work_sync(&priv->debounce_work);
++	cancel_delayed_work_sync(&priv->acc_work);
+ 
+ 	return 0;
+ }
+@@ -774,6 +876,14 @@ static int tusb320_resume(struct device *dev)
+ 	 */
+ 	tusb320_state_update_handler(priv, false);
+ 
++	/*
++	 * Suspend cancelled the accessory re-arm, and a latched accessory
++	 * raises no new interrupt, so restart the re-arm here.
++	 */
++	if (priv->ops->rearm && priv->state == TUSB320_ATTACHED_STATE_ACC)
++		mod_delayed_work(system_wq, &priv->acc_work,
++				 msecs_to_jiffies(TUSB320_ACC_REARM_MS));
++
+ 	enable_irq(client->irq);
+ 
+ 	return 0;
+-- 
+2.43.0

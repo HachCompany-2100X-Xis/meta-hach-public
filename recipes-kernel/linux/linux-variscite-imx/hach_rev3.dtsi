@@ -345,7 +345,15 @@
 			power-role = "dual";
 			data-role = "dual";
 			try-power-role = "sink";
-			typec-power-opmode = "default";
+			/*
+			 * Rp advertised while sourcing (USB stick, DRP source phase): 1.5A = 180 uA instead of 80 uA. Some
+			 * boards carry stray loading on CC. With the 80 uA default a load below ~20 kOhm still reads as an
+			 * attached sink, so pulling a USB stick out is never detected: the meter stays host with the OTG
+			 * boost on and cannot charge or connect until reboot. 180 uA reads loads above ~9 kOhm as open.
+			 * Only an advertisement on CC; the OTG boost limit (ti,boost-max-current) is unchanged. Needs
+			 * kernel patch 0013, which restores it after tusb320_reset().
+			 */
+			typec-power-opmode = "1.5A";
 		};
 	};
 };

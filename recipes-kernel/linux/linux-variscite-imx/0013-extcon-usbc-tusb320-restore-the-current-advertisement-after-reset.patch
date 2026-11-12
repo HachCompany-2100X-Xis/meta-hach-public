@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alex Kaiser <alex.kaiser@hach.com>
+Date: Wed, 11 Nov 2026 20:14:26 -0700
+Subject: [PATCH] extcon: usbc-tusb320: restore the current advertisement after
+ reset
+
+tusb320_typec_probe() writes the typec-power-opmode from the devicetree to
+REG08 CURRENT_MODE_ADVERTISE, but probe then soft-resets the chip, which
+returns REG08 to the default USB advertisement. Every board therefore runs
+with the default Rp (80 uA) whatever the devicetree asks for.
+
+The Rp strength also decides how much stray CC loading still reads as an
+open pin. On an i.MX6ULL board with a TUSB320L, a USB stick pulled out of
+the receptacle was never detected: the chip stayed Attached.SRC, so the
+host role and the OTG boost stayed on, and a wall charger plugged in
+afterwards could not charge the board until it was rebooted. Writing the
+1.5 A advertisement (180 uA) to REG08 by hand made the chip report the
+detach within a second, and with it set before the test the same sequence
+(stick in, stick out, charger in) detached and charged normally. A board
+with the same kernel and devicetree but less CC loading detected the detach
+at the default advertisement.
+
+Write the devicetree advertisement again after the reset, next to the
+existing port type restore.
+
+Upstream-Status: Pending
+
+Signed-off-by: Alex Kaiser <alex.kaiser@hach.com>
+---
+ drivers/extcon/extcon-usbc-tusb320.c | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/drivers/extcon/extcon-usbc-tusb320.c b/drivers/extcon/extcon-usbc-tusb320.c
+index 40ec1eb..59a3c34 100644
+--- a/drivers/extcon/extcon-usbc-tusb320.c
++++ b/drivers/extcon/extcon-usbc-tusb320.c
+@@ -783,6 +783,21 @@ static int tusb320_probe(struct i2c_client *client)
+ 		 */
+ 		tusb320_state_update_handler(priv, true);
+ 
++		/*
++		 * The soft reset also returns REG 0x08 CURRENT_MODE_ADVERTISE
++		 * to default USB current, dropping the DT typec-power-opmode
++		 * written by tusb320_typec_probe(). Write it again: the Rp
++		 * strength it selects sets both the advertised current and
++		 * how much stray CC loading still reads as open.
++		 */
++		if (priv->port) {
++			ret = tusb320_set_adv_pwr_mode(priv);
++			if (ret)
++				dev_warn(priv->dev,
++					 "failed to restore current advertisement: %d\n",
++					 ret);
++		}
++
+ 		/*
+ 		 * tusb320_reset() writes TUSB320_MODE_PORT (follow the PORT-pin
+ 		 * strap) to REG 0x0A, overwriting the DT mode. Re-apply the
+-- 
+2.43.0
