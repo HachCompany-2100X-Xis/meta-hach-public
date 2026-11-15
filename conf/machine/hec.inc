@@ -93,3 +93,6 @@ HACH_USER_MOUNT_OPTS ??= "noatime,nosuid,nodev,noexec,nofail"
 
 # udev KERNEL match for removable media to automount, e.g. "sd*" (USB) or "sd*|mmcblk0*". Empty: no automount.
 HACH_AUTOMOUNT_DEVICES ??= ""
+
+# Options for automounted removable media; users can plug in anything.
+HACH_AUTOMOUNT_OPTS ??= "nosuid,nodev,noexec"

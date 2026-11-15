@@ -14,6 +14,11 @@ do_install:append() {
         sed -i 's#^SUBSYSTEM=="block", #\#&#' $rules
     fi
 
+    # Harden removable media. systemd-mount keeps only the last -o, so add the options to each one (vfat has two).
+    script=${D}${sysconfdir}/udev/scripts/mount.sh
+    sed -i -e 's#-o silent"#-o silent,${HACH_AUTOMOUNT_OPTS}"#' -e 's#-o umask=#-o ${HACH_AUTOMOUNT_OPTS},umask=#' $script
+    [ "$(grep -cF -- '${HACH_AUTOMOUNT_OPTS}' $script)" -eq 4 ] || bbfatal "mount.sh: mount options not applied"
+
     # Never automount the system disk, even if HACH_AUTOMOUNT_DEVICES is widened (prefix match).
     echo "/dev/${HACH_SYSTEM_DISK}" > ${D}${sysconfdir}/udev/mount.ignorelist.d/hach-system-disk
 }
