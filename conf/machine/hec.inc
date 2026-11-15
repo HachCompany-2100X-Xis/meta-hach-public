@@ -45,13 +45,12 @@ IMAGE_FSTYPES:remove = " ubi multiubi"
 # (imx6ul-var-dart.conf) precisely so it can be overridden
 #
 # Two things are coupled to this and must move together:
-#   - UBOOT_INITIAL_ENV_DEVICE below: u-boot-variscite.bb unconditionally symlinks /etc/u-boot-initial-env to 
-#     u-boot-initial-env-${UBOOT_INITIAL_ENV_DEVICE}, & that file only exists for a config type that was actually built,
-#     so leaving it at 'nand' would dangle.
-#   - hach-recovery-image.bb's VAR_RECOVERY_IMAGES: var-recovery.bbclass bb.fatal()s on a missing artifact,
-#     so SPL-nand and u-boot.img-nand had to be dropped from that list.
+# - UBOOT_INITIAL_ENV_DEVICE (u-boot-variscite bbappend): u-boot-variscite.bb unconditionally symlinks /etc/u-boot-initial-env to 
+#   u-boot-initial-env-${UBOOT_INITIAL_ENV_DEVICE}, & that file only exists for a config type that was actually built,
+#   so leaving it at 'nand' would dangle.
+# - hach-recovery-image.bb's VAR_RECOVERY_IMAGES: var-recovery.bbclass bb.fatal()s on a missing artifact,
+#   so SPL-nand and u-boot.img-nand had to be dropped from that list.
 UBOOT_CONFIG = "sd"
-UBOOT_INITIAL_ENV_DEVICE = "sd"
 
 # Custom apps to append/remove placeholder
 #MACHINE_FEATURES:append = " "

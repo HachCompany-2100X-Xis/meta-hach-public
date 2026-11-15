@@ -13,3 +13,10 @@ SUMMARY = "U-Boot for HACH products based on Variscite's i.MX6ULL System-On-Modu
 SRC_URI:append = "\
     file://0001-hach-device-support-with-custom-dts-and-config.patch \
 "
+
+# Variscite sets "nand" for this machine in the recipe include, which beats the machine conf; we only build sd.
+UBOOT_INITIAL_ENV_DEVICE:imx6ul-var-dart = "sd"
+
+do_install:append() {
+    sed -i 's#@HACH_SYSTEM_DISK@#${HACH_SYSTEM_DISK}#' ${D}${sysconfdir}/fw_env.config
+}
