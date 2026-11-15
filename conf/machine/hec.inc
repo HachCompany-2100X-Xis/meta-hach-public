@@ -73,3 +73,19 @@ KERNEL_DEVICETREE = " \
 IMAGE_MACHINE_SUFFIX = "-${PROJECT}"
 
 USE_VT = "0"
+
+# eMMC layout and mount points of the fixed partitions, as created by the installer (mx6ul_mx7_install_yocto.sh):
+# p1 rootfs1, p2 rootfs2 (A/B banks), p3 data, p4 user. Recipes that mount, ignore or update these partitions read
+# these variables instead of hard-coding them. Weak defaults, so an NPD machine config can override any of them.
+HACH_MMC_DEV       ??= "mmcblk1"
+HACH_ROOTFS_A_PART ??= "1"
+HACH_ROOTFS_B_PART ??= "2"
+HACH_DATA_PART     ??= "3"
+HACH_USER_PART     ??= "4"
+HACH_DATA_LABEL    ??= "data"
+HACH_USER_LABEL    ??= "user"
+
+# Same paths udev-extraconf's automount has always used (<label>-<device>), so the application, umtprd and sys.env
+# need no change.
+HACH_DATA_DIR ??= "/run/media/${HACH_DATA_LABEL}-${HACH_MMC_DEV}p${HACH_DATA_PART}"
+HACH_USER_DIR ??= "/run/media/${HACH_USER_LABEL}-${HACH_MMC_DEV}p${HACH_USER_PART}"
