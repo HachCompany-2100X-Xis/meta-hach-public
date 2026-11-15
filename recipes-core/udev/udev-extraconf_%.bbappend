@@ -25,3 +25,9 @@ do_install:append() {
 
 FILES:${PN}-automount += "${sysconfdir}/udev/mount.ignorelist.d/hach-system-disk"
 CONFFILES:${PN}-automount += "${sysconfdir}/udev/mount.ignorelist.d/hach-system-disk"
+
+# Upstream's postinst adds MountFlags=shared to systemd-udevd.service so plain mounts from udev escape its private
+# namespace. Obsolete here: udevd has PrivateMounts=no and mount.sh uses systemd-mount (PID 1 mounts). Don't edit it.
+pkg_postinst:${PN}-automount () {
+    :
+}
