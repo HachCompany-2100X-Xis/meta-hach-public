@@ -8,7 +8,6 @@ VAR_RECOVERY_SD_IMAGE = "recipes-hach/images/hach-image.bb"
 # Set the name of the rootfs image
 VAR_RECOVERY_TARGET_ROOTFS = "hach-image"
 
-
 VAR_RECOVERY_DEPENDS_IMX6_7 = "u-boot"
 VAR_RECOVERY_DEPENDS_IMX8_9 = "imx-boot"
 
@@ -45,9 +44,9 @@ IMAGE_FSTYPES:remove = " ubi multiubi"
 # Ensure we have the non-busybox version of tar, since install_yocto.sh depends on it.
 IMAGE_INSTALL:append = " tar"
 
-# The version string appenended to the image name, just before the .wic.zst extension. By default it's a timestamp,
-# instead use the local.conf supplied version and build number so things are more clear.
-IMAGE_VERSION_SUFFIX = "-${IMAGE_VERSION}.${IMAGE_BUILD_NUMBER}"
+# Product name for the delivered recovery images.
+IMAGE_NAME = "${HACH_PRODUCT_IMAGE_NAME}-Recovery_${HACH_PRODUCT_IMAGE_VERSION}"
+IMAGE_LINK_NAME = "${HACH_PRODUCT_IMAGE_NAME}-Recovery"
 
 # Skipping the export also avoids colliding with hach-image over the shared cyclonedx-export deploy directory.
 ROOTFS_POSTUNINSTALL_COMMAND:remove = "do_export_cyclonedx;"

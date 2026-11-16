@@ -40,5 +40,13 @@ IMAGE_PREPROCESS_COMMAND:append = " ${@ 'systemd_disable_vt;' \
 
 IMAGE_POSTPROCESS_COMMAND += "fix_filename"
 fix_filename(){
-    ln -f -s ${DEPLOY_DIR_IMAGE}/${PN}-${PROJECT}.rootfs.tar.zst ${DEPLOY_DIR_IMAGE}/${PN}-${MACHINE}.rootfs.tar.zst
+    # Names the swupdate recipe looks for: the tar, and the raw image of a read-only root.
+    for t in tar.zst ${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', '${HACH_ROFS_FSTYPE}', '', d)}; do
+        ln -f -s ${DEPLOY_DIR_IMAGE}/${PN}-${PROJECT}.rootfs.$t ${DEPLOY_DIR_IMAGE}/${PN}-${MACHINE}.rootfs.$t
+    done
+
+    # Product-named links to the delivered WIC image.
+    for t in wic.zst wic.bmap; do
+        ln -f -s ${PN}-${PROJECT}.rootfs.$t ${DEPLOY_DIR_IMAGE}/${HACH_PRODUCT_IMAGE_NAME}_${HACH_PRODUCT_IMAGE_VERSION}.$t
+    done
 }

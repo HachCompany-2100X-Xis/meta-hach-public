@@ -21,6 +21,11 @@ DISTROOVERRIDES:append:qemuall = ":${DISTRO}-qemu"
 # Add Hach read-only filesystem configuration as part of the distro setup.
 require conf/distro/include/hach-rofs.inc
 
+# Name of delivered images: <name>_<version>.swu/.wic.zst and <name>-Recovery_<version>.wic.zst. A product distro conf
+# sets its own.
+HACH_PRODUCT_IMAGE_NAME ??= "hach-image-${PROJECT}"
+HACH_PRODUCT_IMAGE_VERSION = "${IMAGE_VERSION}.${IMAGE_BUILD_NUMBER}"
+
 # Remove base features not needed for Hach Embedded Yocto for i.MX6ULL non-gpu Variscite system on module.
 DISTRO_FEATURES:remove = " 3g nfc pcmcia pci"
 
