@@ -8,6 +8,9 @@ VAR_RECOVERY_SD_IMAGE = "recipes-hach/images/hach-image.bb"
 # Set the name of the rootfs image
 VAR_RECOVERY_TARGET_ROOTFS = "hach-image"
 
+# Read-only root: carry the raw image, which the installer writes with dd (mx6ul_mx7_install_yocto.sh).
+VAR_RECOVERY_TARGET_ROOTFS_TYPES:hach-rofs = ".${HACH_ROFS_FSTYPE}"
+
 VAR_RECOVERY_DEPENDS_IMX6_7 = "u-boot"
 VAR_RECOVERY_DEPENDS_IMX8_9 = "imx-boot"
 

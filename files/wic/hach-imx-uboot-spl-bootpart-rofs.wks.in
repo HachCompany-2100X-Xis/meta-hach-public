@@ -1,0 +1,113 @@
+# Short-description:
+#   Read-only root (hach-rofs) variant of hach-imx-uboot-spl-bootpart.wks.in, used for hach-image
+#   (WKS_FILE in conf/distro/include/hach-rofs.inc). The recovery WIC keeps the original file.
+#   - Create SD/eMMC image for Hach i.MX6ULL with dual-rootfs (SWUpdate),
+#   - persistent data, and user partition.
+#
+# Disk layout (OLD Style with dedicated boot partition) [Obsolete]:
+#
+#  - ----- --------- -------------- ------------ ------------ -------- ----------
+# | | SPL | u-boot  |   boot (32M) | rootfs1    | rootfs2    | data   | user
+#  - ----- --------- -------------- ------------ ------------ -------- ----------
+# ^ ^     ^         ^              ^            ^            ^        ^
+# | |     |         |              |            |            |        |
+# 0 1KiB  69KiB   4MiB          32MiB         2592MiB     5184MiB    ...
+#
+# Notes:
+# - boot vfat partition
+# - rootfs1 EROFS (lz4hc, read-only, no label: EROFS has none) fixed ~2.5GiB
+# - rootfs2 unformatted fixed ~2.5GiB: an empty EROFS cannot exist, swupdate writes the raw image at the first update
+# - data ext4 fixed 1GiB (persistent across update)
+# - user ext4 grows to fill remaining space
+#
+# Recommended layout for 8GB eMMC:
+#   Raw: SPL @ 1KiB
+#   Raw: U-Boot @ 69KiB
+#   p1: /boot      vfat     32M
+#   p2: rootfs1    erofs  2560M   (SWUpdate bank A - populated, read-only)
+#   p3: rootfs2    none   2560M   (SWUpdate bank B - unformatted until the first update)
+#   p4: /data      ext4   1536M   (persistent data)
+#   p5: /user      ext4   1024M   (persistent data, fills remaining space)
+#
+# Partitioning note (msdos/MBR):
+# -----------------------------
+#   - We need 5+ partitions (boot, rootfs1, rootfs2, data, user).
+#   - MBR allows only 4 primary partitions, so we create an extended partition
+#       - As the 4th primary and place data and user as logical partitions.
+#
+# HELP GUIDE:
+#
+# Note: Make sure that source export -m <machine> is already done and Bitbake is ready to take commands. 'wic' command
+#       is part of Bitbake so when below command executed from terminal, it will be executed in the context of Bitbake 
+#       environment.
+#
+# On Bitbake Shell $
+#   - $: wic help kickstart - for general syntax and options
+#
+#   - To list partitions in the generated WIC image,
+#     $: wic ls tmp/deploy/images/r2503-hw/2100X-2100Xis-Portable-Turbidity-Meter_<version>.wic
+#
+#   - To inspect the generated WIC image's partitions details, you can use the following command:
+#     $: wic ls tmp/deploy/images/r2503-hw/2100X-2100Xis-Portable-Turbidity-Meter_<version>.wic:1
+#.      - Where ':1' indicates the first partition in the WIC image.
+#         You can change this number to inspect other partitions as needed.
+#
+# Post build, from your Host computer Shell to inspect build WIC Image (not Bitbake Shell):
+#   -  fdisk -u \
+#            -l \
+#            build-target/tmp/deploy/images/r2503-hw/2100X-2100Xis-Portable-Turbidity-Meter_<version>.wic
+#
+#.  - Using loopback device to mount and inspect partitions:
+#     1. Create loopback device for the WIC image:
+#        $: sudo losetup -Pf \
+#                        --show \
+#                       build-target/tmp/deploy/images/r2503-hw/2100X-2100Xis-Portable-Turbidity-Meter_<version>.wic
+#
+#     2. Inspect using 'lsblk'
+#        $: lsblk -f -o NAME,FSTYPE,LABEL,SIZE /dev/loopX
+#
+#     3. After inspection, unmount the partition and detach the loop device:
+#        $: sudo losetup -d /dev/loopX
+
+# ------------------------------------------------------------------
+# Bootloader (raw, no partition table entries)
+# ------------------------------------------------------------------
+part SPL --source rawcopy --sourceparams="file=SPL" --ondisk mmcblk --no-table --align 1
+
+part u-boot --source rawcopy --sourceparams="file=${UBOOT_BINARY}" --ondisk mmcblk --no-table --align 69
+
+
+# ------------------------------------------------------------------
+# **** Primary partitions [Boot + Rootfs1 + Rootfs2] ****
+# ------------------------------------------------------------------
+
+# VFAT boot partition (holds zImage + DTBs + boot scripts)
+part /boot --source bootimg-partition --ondisk mmcblk --fstype=vfat --label boot --active --align 4096 --size 32
+
+# Root filesystem A (SWUpdate bank A), read-only EROFS built from the rootfs
+part / --source rootfs --ondisk mmcblk --fstype=erofs --mkfs-extraopts=-zlz4hc --align 4096 --fixed-size 2560M
+
+# Root filesystem B (SWUpdate bank B) - unformatted; swupdate writes the raw EROFS image into it
+part --ondisk mmcblk --fstype=none --align 4096 --fixed-size 2560M
+
+
+# ------------------------------------------------------------------
+# **** Extended partition container [Extended (Primary 4)] - Dynamic
+#
+# DO NOTE THAT WE DO NOT HAVE TO ADD LOGICAL AND EXTENDED PARTITION
+# DEFINITIONS IN THE WKS FILE. WIC TOOL AUTOMATICALLY CREATES EXTENDED
+# PARTITION IF LOGICAL PARTITIONS ARE DEFINED.
+#
+# ------------------------------------------------------------------
+
+# Logical: Persistent data partition (fixed 1.5GiB)
+part /data --source empty --ondisk mmcblk --fstype=ext4 --label data --align 4096 --fixed-size 1536M
+
+# Logical: Persistent User partition (fills remaining disk space, ~1 GiB)
+part /user --source empty --ondisk mmcblk --fstype=ext4 --label user --align 4096 --fixed-size 1024M
+
+# ------------------------------------------------------------------
+# Partition table - MSDOS/MBR (legacy)
+# ------------------------------------------------------------------
+bootloader --ptable msdos
+#bootloader --ptable gpt
