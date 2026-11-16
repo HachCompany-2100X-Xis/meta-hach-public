@@ -6,3 +6,7 @@ DISTROOVERRIDES .= "${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', ':hach-
 
 # Root filesystem type when hach-rofs is on (U-Boot and kernel need matching support).
 HACH_ROFS_FSTYPE ??= "erofs-lz4hc"
+
+# Only hach-image: hach-recovery-image requires hach-image.bb but stays a normal read-write installer system.
+IMAGE_FEATURES:append:pn-hach-image:hach-rofs = " read-only-rootfs"
+IMAGE_FSTYPES:append:pn-hach-image:hach-rofs = " ${HACH_ROFS_FSTYPE}"

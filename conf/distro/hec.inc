@@ -144,8 +144,7 @@ BUILDCFG_VARS:append = " \
 "
 
 # Shown in the bitbake build configuration banner and in /etc/buildinfo.
-HACH_ROOTFS_MODE = "${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', \
-                                                            'read-only (${HACH_ROFS_FSTYPE})', 'read-write', d)}"
+HACH_ROOTFS_MODE = "${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', 'RO (${HACH_ROFS_FSTYPE})', 'RW (ext4)', d)}"
 BUILDCFG_VARS:append = " \
     HACH_ROOTFS_MODE \
     HACH_PRODUCT_IMAGE_NAME \

@@ -3,7 +3,6 @@ DESCRIPTION = "Hach Image with ONLY OSS (Open Source Software)."
 
 inherit core-image
 inherit populate_sdk_qt6
-inherit ${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', 'hach-rofs', '', d)}
 
 CONFLICT_DISTRO_FEATURES = "directfb"
 
@@ -38,7 +37,8 @@ IMAGE_PREPROCESS_COMMAND:append = " ${@ 'systemd_disable_vt;' \
     if bb.utils.contains('DISTRO_FEATURES', 'systemd', True, False, d) \
         and bb.utils.contains('USE_VT', '0', True, False, d) else ''} "
 
-IMAGE_POSTPROCESS_COMMAND += "fix_filename"
+# hach-recovery-image requires this file (var-recovery); the links are only for hach-image.
+IMAGE_POSTPROCESS_COMMAND += "${@'fix_filename' if d.getVar('PN') == 'hach-image' else ''}"
 fix_filename(){
     # Names the swupdate recipe looks for: the tar, and the raw image of a read-only root.
     for t in tar.zst ${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', '${HACH_ROFS_FSTYPE}', '', d)}; do
@@ -47,6 +47,7 @@ fix_filename(){
 
     # Product-named links to the delivered WIC image.
     for t in wic.zst wic.bmap; do
-        ln -f -s ${PN}-${PROJECT}.rootfs.$t ${DEPLOY_DIR_IMAGE}/${HACH_PRODUCT_IMAGE_NAME}_${HACH_PRODUCT_IMAGE_VERSION}.$t
+        ln -f -s ${PN}-${PROJECT}.rootfs.$t \
+            ${DEPLOY_DIR_IMAGE}/${HACH_PRODUCT_IMAGE_NAME}_${HACH_PRODUCT_IMAGE_VERSION}.$t
     done
 }
