@@ -14,6 +14,13 @@ SRC_URI:append = "\
     file://0001-hach-device-support-with-custom-dts-and-config.patch \
 "
 
+# Read-only root (hach-rofs): read EROFS banks, and boot the root ro.
+SRC_URI:append:hach-rofs = " \
+    file://erofs.cfg \
+    file://0002-imx6ul_var_dart-boot-the-root-filesystem-read-only.patch \
+    file://0003-fs-erofs-read-through-a-cache-aligned-bounce-buffer.patch \
+"
+
 # Variscite sets "nand" for this machine in the recipe include, which beats the machine conf; we only build sd.
 UBOOT_INITIAL_ENV_DEVICE:imx6ul-var-dart = "sd"
 

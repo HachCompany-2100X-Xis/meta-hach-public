@@ -1,0 +1,87 @@
+From: Hach Company
+Subject: [PATCH] fs: erofs: read through a cache-aligned bounce buffer
+
+EROFS reads blocks into plain buffers, and the block driver DMAs straight into them. On
+ARMv7 the cache maintenance refuses ranges that are not cache aligned ("CACHE: Misaligned
+operation"), so loading a file from an EROFS partition floods the console and the CPU can
+read stale data. Read whole sectors directly only when the buffer is cache aligned, and
+otherwise go through a cache-aligned bounce buffer, like squashfs does.
+
+Upstream-Status: Pending
+---
+--- a/fs/erofs/fs.c	2026-11-16 09:15:13.825982923 -0700
++++ b/fs/erofs/fs.c	2026-11-16 09:17:44.559690508 -0700
+@@ -1,6 +1,9 @@
+ // SPDX-License-Identifier: GPL-2.0+
+ #include "internal.h"
+ #include <fs_internal.h>
++#include <malloc.h>
++#include <memalign.h>
++#include <linux/sizes.h>
+ 
+ struct erofs_sb_info sbi;
+ 
+@@ -9,21 +12,55 @@
+ 	struct blk_desc *cur_dev;
+ } ctxt;
+ 
++#define EROFS_BOUNCE_SIZE	SZ_64K
++
+ int erofs_dev_read(int device_id, void *buf, u64 offset, size_t len)
+ {
+-	lbaint_t sect;
+-	int off;
++	unsigned long blksz;
++	void *bounce;
++	int ret = 0;
+ 
+ 	if (!ctxt.cur_dev)
+ 		return -EIO;
+ 
+-	sect = offset >> ctxt.cur_dev->log2blksz;
+-	off = offset & (ctxt.cur_dev->blksz - 1);
++	blksz = ctxt.cur_dev->blksz;
++
++	/* Whole sectors into a cache-aligned buffer: the block driver can DMA straight into it. */
++	if (!(offset & (blksz - 1)) && !(len & (blksz - 1)) &&
++	    IS_ALIGNED((uintptr_t)buf, ARCH_DMA_MINALIGN)) {
++		if (fs_devread(ctxt.cur_dev, &ctxt.cur_part_info,
++			       offset >> ctxt.cur_dev->log2blksz, 0, len, buf))
++			return 0;
++		return -EIO;
++	}
++
++	/*
++	 * Otherwise read through a cache-aligned bounce buffer. EROFS passes plain buffers, and
++	 * DMA into a range that is not cache aligned skips the cache maintenance on ARMv7, so the
++	 * CPU can see stale data ("CACHE: Misaligned operation").
++	 */
++	bounce = malloc_cache_aligned(EROFS_BOUNCE_SIZE);
++	if (!bounce)
++		return -ENOMEM;
++
++	while (len) {
++		unsigned long off = offset & (blksz - 1);
++		size_t chunk = min_t(size_t, len, EROFS_BOUNCE_SIZE - off);
++
++		if (!fs_devread(ctxt.cur_dev, &ctxt.cur_part_info,
++				offset >> ctxt.cur_dev->log2blksz, 0,
++				ALIGN(off + chunk, blksz), bounce)) {
++			ret = -EIO;
++			break;
++		}
++		memcpy(buf, bounce + off, chunk);
++		buf += chunk;
++		offset += chunk;
++		len -= chunk;
++	}
+ 
+-	if (fs_devread(ctxt.cur_dev, &ctxt.cur_part_info, sect,
+-		       off, len, buf))
+-		return 0;
+-	return -EIO;
++	free(bounce);
++	return ret;
+ }
+ 
+ int erofs_blk_read(void *buf, erofs_blk_t start, u32 nblocks)

@@ -79,3 +79,16 @@ do_configure:append() {
 }
 
 COMPATIBLE_MACHINE = ".*" 
+
+# Read-only root: U-Boot's EROFS driver does not follow symlinks, so ship /boot/zImage as a hard link instead of the
+# symlink the package postinst creates (the deploy directory keeps its links).
+do_install:append:hach-rofs() {
+    for t in ${KERNEL_IMAGETYPES}; do
+        ln -f ${D}/${KERNEL_IMAGEDEST}/$t-${KERNEL_VERSION} ${D}/${KERNEL_IMAGEDEST}/$t
+    done
+}
+python () {
+    if bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', True, False, d):
+        for t in d.getVar('KERNEL_IMAGETYPES').split():
+            d.delVar('pkg_postinst:%s-image-%s' % (d.getVar('KERNEL_PACKAGE_NAME'), t.lower()))
+}
