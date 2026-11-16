@@ -41,13 +41,14 @@ IMAGE_PREPROCESS_COMMAND:append = " ${@ 'systemd_disable_vt;' \
 IMAGE_POSTPROCESS_COMMAND += "${@'fix_filename' if d.getVar('PN') == 'hach-image' else ''}"
 fix_filename(){
     # Names the swupdate recipe looks for: the tar, and the raw image of a read-only root.
-    for t in tar.zst ${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', '${HACH_ROFS_FSTYPE}', '', d)}; do
+    for t in tar.zst ${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', '${HACH_ROFS_FSTYPE}.zst', '', d)}; do
         ln -f -s ${DEPLOY_DIR_IMAGE}/${PN}-${PROJECT}.rootfs.$t ${DEPLOY_DIR_IMAGE}/${PN}-${MACHINE}.rootfs.$t
     done
 
-    # Product-named links to the delivered WIC image.
+    # Product-named copies of this build's WIC image, made in IMGDEPLOYDIR so they are deployed (and cleaned) with it.
+    # Hard links: no extra space, and CI archives real files, where a symlink would be archived as an empty file.
     for t in wic.zst wic.bmap; do
-        ln -f -s ${PN}-${PROJECT}.rootfs.$t \
-            ${DEPLOY_DIR_IMAGE}/${HACH_PRODUCT_IMAGE_NAME}_${HACH_PRODUCT_IMAGE_VERSION}.$t
+        ln -f ${IMGDEPLOYDIR}/${IMAGE_NAME}.$t \
+            ${IMGDEPLOYDIR}/${HACH_PRODUCT_IMAGE_NAME}_${HACH_PRODUCT_IMAGE_VERSION}.$t
     done
 }

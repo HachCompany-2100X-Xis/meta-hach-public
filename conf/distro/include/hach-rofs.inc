@@ -9,4 +9,6 @@ HACH_ROFS_FSTYPE ??= "erofs-lz4hc"
 
 # Only hach-image: hach-recovery-image requires hach-image.bb but stays a normal read-write installer system.
 IMAGE_FEATURES:append:pn-hach-image:hach-rofs = " read-only-rootfs"
-IMAGE_FSTYPES:append:pn-hach-image:hach-rofs = " ${HACH_ROFS_FSTYPE}"
+
+# The raw image for installer and WIC; a zstd copy for the .swu (smaller download, same image in the bank).
+IMAGE_FSTYPES:append:pn-hach-image:hach-rofs = " ${HACH_ROFS_FSTYPE} ${HACH_ROFS_FSTYPE}.zst"
