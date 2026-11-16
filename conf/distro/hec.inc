@@ -142,3 +142,12 @@ BUILDCFG_VARS:append = " \
     BLOGIC_BRANCH \
     BLOGIC_COMMIT \
 "
+
+# Shown in the bitbake build configuration banner and in /etc/buildinfo.
+HACH_ROOTFS_MODE = "${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', \
+                                                            'read-only (${HACH_ROFS_FSTYPE})', 'read-write', d)}"
+BUILDCFG_VARS:append = " \
+    HACH_ROOTFS_MODE \
+    HACH_PRODUCT_IMAGE_NAME \
+"
+IMAGE_BUILDINFO_VARS:append = " HACH_ROOTFS_MODE"
