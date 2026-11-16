@@ -18,6 +18,9 @@ DISTRO_NAME = "Hach Embedded Yocto"
 DISTROOVERRIDES =. "${DISTRO}:"
 DISTROOVERRIDES:append:qemuall = ":${DISTRO}-qemu"
 
+# Add Hach read-only filesystem configuration as part of the distro setup.
+require conf/distro/include/hach-rofs.inc
+
 # Remove base features not needed for Hach Embedded Yocto for i.MX6ULL non-gpu Variscite system on module.
 DISTRO_FEATURES:remove = " 3g nfc pcmcia pci"
 

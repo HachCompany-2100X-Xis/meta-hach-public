@@ -3,6 +3,7 @@ DESCRIPTION = "Hach Image with ONLY OSS (Open Source Software)."
 
 inherit core-image
 inherit populate_sdk_qt6
+inherit ${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', 'hach-rofs', '', d)}
 
 CONFLICT_DISTRO_FEATURES = "directfb"
 
