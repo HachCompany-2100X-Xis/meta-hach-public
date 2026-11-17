@@ -50,7 +50,7 @@ new file mode 100644
 index 00000000000..7832fad024c
 --- /dev/null
 +++ b/arch/arm/dts/imx6ull-hach.dtsi
-@@ -0,0 +1,563 @@
+@@ -0,0 +1,583 @@
 +/*
 + * Copyright (C) 2016-2024 Variscite Ltd. - https://www.variscite.com
 + * Copyright (C) 2026 Hach Company - https://www.hach.com
@@ -612,6 +612,26 @@ index 00000000000..7832fad024c
 +			MX6UL_PAD_ENET2_TX_DATA1__GPIO2_IO12	0x10b0
 +			MX6UL_PAD_ENET2_TX_EN__GPIO2_IO13	0x10b0
 +		>;
++	};
++};
++
++/*
++ * V5 (display + backlight supply) and the backlight on early. DISP stays low, so the MIP panel shows white until
++ * the kernel draws; the kernel keeps both on (V5 always-on, backlight default-on).
++ */
++&gpio5 {
++	v5-power-hog {
++		gpio-hog;
++		gpios = <5 GPIO_ACTIVE_HIGH>;
++		output-high;
++		line-name = "V5_POWER_ON";
++	};
++
++	backlight-hog {
++		gpio-hog;
++		gpios = <9 GPIO_ACTIVE_HIGH>;
++		output-high;
++		line-name = "DISPLAY_BACKLIGHT";
 +	};
 +};
 diff --git a/configs/imx6ul_var_dart_mmc_defconfig b/configs/imx6ul_var_dart_mmc_defconfig
