@@ -50,7 +50,7 @@ new file mode 100644
 index 00000000000..7832fad024c
 --- /dev/null
 +++ b/arch/arm/dts/imx6ull-hach.dtsi
-@@ -0,0 +1,583 @@
+@@ -0,0 +1,584 @@
 +/*
 + * Copyright (C) 2016-2024 Variscite Ltd. - https://www.variscite.com
 + * Copyright (C) 2026 Hach Company - https://www.hach.com
@@ -336,11 +336,12 @@ index 00000000000..7832fad024c
 +};
 +
 +/*
-+ * USB-1 as OTG
++ * USB-1: device only, for flashing from U-Boot (ums/fastboot). The TUSB320 comes up as UFP in hardware.
 + */
 +&usbotg1 {
-+	dr_mode = "otg";
-+	status = "disabled";
++	dr_mode = "peripheral";
++	disable-over-current;
++	status = "okay";
 +};
 +
 +/*
