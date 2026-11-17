@@ -108,4 +108,3 @@ part /user --source empty --ondisk mmcblk --fstype=ext4 --label user --align 409
 # Partition table - MSDOS/MBR (legacy)
 # ------------------------------------------------------------------
 bootloader --ptable msdos
-#bootloader --ptable gpt
