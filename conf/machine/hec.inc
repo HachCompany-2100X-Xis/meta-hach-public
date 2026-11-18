@@ -45,13 +45,12 @@ IMAGE_FSTYPES:remove = " ubi multiubi"
 # (imx6ul-var-dart.conf) precisely so it can be overridden
 #
 # Two things are coupled to this and must move together:
-#   - UBOOT_INITIAL_ENV_DEVICE below: u-boot-variscite.bb unconditionally symlinks /etc/u-boot-initial-env to 
-#     u-boot-initial-env-${UBOOT_INITIAL_ENV_DEVICE}, & that file only exists for a config type that was actually built,
-#     so leaving it at 'nand' would dangle.
-#   - hach-recovery-image.bb's VAR_RECOVERY_IMAGES: var-recovery.bbclass bb.fatal()s on a missing artifact,
-#     so SPL-nand and u-boot.img-nand had to be dropped from that list.
+# - UBOOT_INITIAL_ENV_DEVICE (u-boot-variscite bbappend): u-boot-variscite.bb unconditionally symlinks /etc/u-boot-initial-env to 
+#   u-boot-initial-env-${UBOOT_INITIAL_ENV_DEVICE}, & that file only exists for a config type that was actually built,
+#   so leaving it at 'nand' would dangle.
+# - hach-recovery-image.bb's VAR_RECOVERY_IMAGES: var-recovery.bbclass bb.fatal()s on a missing artifact,
+#   so SPL-nand and u-boot.img-nand had to be dropped from that list.
 UBOOT_CONFIG = "sd"
-UBOOT_INITIAL_ENV_DEVICE = "sd"
 
 # Custom apps to append/remove placeholder
 #MACHINE_FEATURES:append = " "
@@ -73,3 +72,26 @@ KERNEL_DEVICETREE = " \
 IMAGE_MACHINE_SUFFIX = "-${PROJECT}"
 
 USE_VT = "0"
+
+# System disk (holds the A/B root banks and fixed partitions) layout, as the installer creates it. NPD may override.
+HACH_SYSTEM_DISK   ??= "mmcblk1"
+HACH_ROOTFS_A_PART ??= "1"
+HACH_ROOTFS_B_PART ??= "2"
+HACH_DATA_PART     ??= "3"
+HACH_USER_PART     ??= "4"
+HACH_DATA_LABEL    ??= "data"
+HACH_USER_LABEL    ??= "user"
+
+# Same paths udev automount always used, so the app, umtprd etc need no change.
+HACH_DATA_DIR ??= "/run/media/${HACH_DATA_LABEL}-${HACH_SYSTEM_DISK}p${HACH_DATA_PART}"
+HACH_USER_DIR ??= "/run/media/${HACH_USER_LABEL}-${HACH_SYSTEM_DISK}p${HACH_USER_PART}"
+
+# The only persistent writable places on a RO root, so no exec/suid/dev. nofail: a bad partition must not stop boot.
+HACH_DATA_MOUNT_OPTS ??= "noatime,nosuid,nodev,noexec,nofail"
+HACH_USER_MOUNT_OPTS ??= "noatime,nosuid,nodev,noexec,nofail"
+
+# udev KERNEL match for removable media to automount, e.g. "sd*" (USB) or "sd*|mmcblk0*". Empty: no automount.
+HACH_AUTOMOUNT_DEVICES ??= ""
+
+# Options for automounted removable media; users can plug in anything.
+HACH_AUTOMOUNT_OPTS ??= "nosuid,nodev,noexec"

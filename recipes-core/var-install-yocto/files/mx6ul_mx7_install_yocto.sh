@@ -7,6 +7,11 @@ set -e
 
 readonly TARBALL_BASENAME="rootfs"
 readonly TARBALL_FMT="tar.zst"
+
+# Read-only root: the recovery image carries a raw EROFS image instead of the tarball.
+readonly RAW_FMT="erofs-lz4hc"
+
+ROOTFS_RAW=0
 IMGS_PATH=/opt/images/Yocto
 KERNEL_IMAGE=zImage
 KERNEL_DTB=""
@@ -440,8 +445,11 @@ format_emmc_parts()
 
 		# Updated layout for Hach i.MX6ULL platform with 8GB eMMC part from Variscite is:
 		#   - 2 rootfs partitions (Bank A/B SWupdate Double-Copy), Data, and user (rest of disk)
-		mkfs.ext4 ${node}${part}${rootfspart}  -L rootfs1
-		mkfs.ext4 ${node}${part}${rootfs2part} -L rootfs2
+		# Read-only root: neither rootfs partition is formatted, the image is written raw, now by dd & later by swupdate
+		if [[ $ROOTFS_RAW == 0 ]] ; then
+			mkfs.ext4 ${node}${part}${rootfspart}  -L rootfs1
+			mkfs.ext4 ${node}${part}${rootfs2part} -L rootfs2
+		fi
 		mkfs.ext4 ${node}${part}${datapart}    -L data
 		mkfs.ext4 ${node}${part}${userpart}    -L user
 	fi
@@ -493,6 +501,13 @@ install_rootfs_to_emmc()
 {
 	echo
 	blue_underlined_bold_echo "Installing rootfs"
+
+	# Read-only root: written raw to the partition instead of extracted; any fixups are part of the image itself.
+	if [[ $ROOTFS_RAW == 1 ]] ; then
+		dd if=${IMGS_PATH}/${ROOTFS_IMAGE} of=${node}${part}${rootfspart} bs=4M conv=fsync status=progress
+		sync
+		return
+	fi
 
 	mkdir -p ${mountdir_prefix}${rootfspart}
 	mount ${node}${part}${rootfspart} ${mountdir_prefix}${rootfspart}
@@ -647,6 +662,10 @@ if [[ $STORAGE_DEV == "nand" ]] ; then
 elif [[ $STORAGE_DEV == "emmc" ]] ; then
 	STR="eMMC"
 	ROOTFS_IMAGE=${TARBALL_BASENAME}.${TARBALL_FMT}
+	if [[ -f ${IMGS_PATH}/${TARBALL_BASENAME}.${RAW_FMT} ]] ; then
+		ROOTFS_IMAGE=${TARBALL_BASENAME}.${RAW_FMT}
+		ROOTFS_RAW=1
+	fi
 else
 	usage
 	exit 1

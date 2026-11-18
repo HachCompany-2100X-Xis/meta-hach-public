@@ -1,6 +1,8 @@
 [Unit]
 Description=USB MTP responder
 After=local-fs.target
+# mtp-setup.sh falls back to the hostname for the USB serial.
+After=hec-hostname-from-mac.service
 
 [Service]
 Type=simple

@@ -1,0 +1,19 @@
+From: Hach Company
+Subject: [PATCH] imx6ul_var_dart: boot the root filesystem read-only
+
+The Hach read-only root (EROFS) is mounted ro by the kernel, trying only EROFS and ext4. ext4
+banks still boot: their fstab remounts them rw.
+
+Upstream-Status: Inappropriate [product configuration]
+---
+--- a/include/configs/imx6ul_var_dart.h	2026-11-15 19:24:54.943380449 -0700
++++ b/include/configs/imx6ul_var_dart.h	2026-11-15 19:24:54.944762262 -0700
+@@ -68,7 +68,7 @@
+ 	"mmcbootpart=1\0" \
+ 	"mmcrootpart=2\0" \
+ 	"mmcargs=setenv bootargs console=${console},${baudrate} " \
+-		"root=/dev/mmcblk${mmcblk}p${mmcrootpart} rootwait rw " \
++		"root=/dev/mmcblk${mmcblk}p${mmcrootpart} rootwait ro rootfstype=erofs,ext4 " \
+ 		"${cma_size}\0" \
+ 	"loadbootenv=" \
+ 		"load mmc ${mmcdev}:${mmcbootpart} ${loadaddr} ${bootdir}/${bootenv}\0" \

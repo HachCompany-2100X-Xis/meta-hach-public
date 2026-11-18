@@ -1,0 +1,63 @@
+# Short-description:
+#   Read-only root (hach-rofs) variant of hach-imx-uboot-spl-bootpart.wks.in, used for hach-image
+#   (WKS_FILE in conf/distro/include/hach-rofs.inc). The recovery WIC keeps the original file.
+#   - eMMC image in the installer's layout (install_yocto.sh -u), for flashing over USB (UUU/ums) or an SD card.
+#
+# Disk layout (same as the installer, so update.sh, U-Boot and blogic find the banks on p1/p2):
+#
+#  - ----- --------- ----- -------- ------------ ------------ -------- --------
+# | | SPL | u-boot  | ... | env    | rootfs1    | rootfs2    | data   | user
+#  - ----- --------- ----- -------- ------------ ------------ -------- --------
+# ^ ^     ^               ^        ^            ^            ^        ^
+# 0 1KiB  69KiB         896KiB   4MiB        2564MiB      5124MiB  6660MiB
+#
+# Notes:
+# - env: U-Boot env at 0xE0000 as install_yocto.sh leaves it (mmcrootpart=1, bootdir=/boot; the default env is the
+#   recovery SD layout). Always written, so an old env on the device cannot survive a flash.
+# - no boot partition: U-Boot loads the kernel and dtb from /boot of the root bank (mmcbootpart).
+# - p1 rootfs1 EROFS (lz4hc, read-only, no label: EROFS has none) 2.5GiB
+# - p2 rootfs2 unformatted 2.5GiB: an empty EROFS cannot exist, swupdate writes the raw image at the first update
+# - p3 data ext4 1.5GiB, p4 user ext4 768MiB, both empty filesystems (no --source: wic formats them; "empty" would not).
+#   The installer gives user the rest of the disk; wic cannot, 768M fits a 7.3GiB eMMC.
+#
+# HELP GUIDE:
+#
+# Note: Make sure that source export -m <machine> is already done and Bitbake is ready to take commands. 'wic' command
+#       is part of Bitbake so when below command executed from terminal, it will be executed in the context of Bitbake
+#       environment.
+#
+# On Bitbake Shell $
+#   - $: wic help kickstart - for general syntax and options
+#
+#   - To list partitions in the generated WIC image,
+#     $: wic ls tmp/deploy/images/r2503-hw/2100X-2100Xis-Portable-Turbidity-Meter_<version>.wic
+#
+# Post build, from your Host computer Shell to inspect build WIC Image (not Bitbake Shell):
+#   -  fdisk -u -l build-target/tmp/deploy/images/r2503-hw/2100X-2100Xis-Portable-Turbidity-Meter_<version>.wic
+
+# ------------------------------------------------------------------
+# Bootloader and U-Boot environment (raw, no partition table entries)
+# ------------------------------------------------------------------
+part SPL --source rawcopy --sourceparams="file=SPL" --ondisk mmcblk --no-table --align 1
+
+part u-boot --source rawcopy --sourceparams="file=${UBOOT_BINARY}" --ondisk mmcblk --no-table --align 69
+
+part u-boot-env --source rawcopy --sourceparams="file=u-boot-env-emmc.bin" --ondisk mmcblk --no-table --align 896
+
+# ------------------------------------------------------------------
+# Partitions (4 primary, msdos)
+# ------------------------------------------------------------------
+
+# Root filesystem A (SWUpdate bank A), read-only EROFS built from the rootfs
+part / --source rootfs --ondisk mmcblk --fstype=erofs --mkfs-extraopts=-zlz4hc --align 4096 --fixed-size 2560M
+
+# Root filesystem B (SWUpdate bank B) - unformatted; swupdate writes the raw EROFS image into it
+part --ondisk mmcblk --fstype=none --align 4096 --fixed-size 2560M
+
+# Persistent data partition
+part --ondisk mmcblk --fstype=ext4 --label data --align 4096 --fixed-size 1536M
+
+# Persistent user partition
+part --ondisk mmcblk --fstype=ext4 --label user --align 4096 --fixed-size 768M
+
+bootloader --ptable msdos

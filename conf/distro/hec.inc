@@ -18,6 +18,14 @@ DISTRO_NAME = "Hach Embedded Yocto"
 DISTROOVERRIDES =. "${DISTRO}:"
 DISTROOVERRIDES:append:qemuall = ":${DISTRO}-qemu"
 
+# Add Hach read-only filesystem configuration as part of the distro setup.
+require conf/distro/include/hach-rofs.inc
+
+# Name of delivered images: <name>_<version>.swu/.wic.zst and <name>-Recovery_<version>.wic.zst. A product distro conf
+# sets its own.
+HACH_PRODUCT_IMAGE_NAME ??= "hach-image-${PROJECT}"
+HACH_PRODUCT_IMAGE_VERSION = "${IMAGE_VERSION}.${IMAGE_BUILD_NUMBER}"
+
 # Remove base features not needed for Hach Embedded Yocto for i.MX6ULL non-gpu Variscite system on module.
 DISTRO_FEATURES:remove = " 3g nfc pcmcia pci"
 
@@ -134,3 +142,11 @@ BUILDCFG_VARS:append = " \
     BLOGIC_BRANCH \
     BLOGIC_COMMIT \
 "
+
+# Shown in the bitbake build configuration banner and in /etc/buildinfo.
+HACH_ROOTFS_MODE = "${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', 'RO (${HACH_ROFS_FSTYPE})', 'RW (ext4)', d)}"
+BUILDCFG_VARS:append = " \
+    HACH_ROOTFS_MODE \
+    HACH_PRODUCT_IMAGE_NAME \
+"
+IMAGE_BUILDINFO_VARS:append = " HACH_ROOTFS_MODE"
