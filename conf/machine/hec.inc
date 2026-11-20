@@ -87,8 +87,9 @@ HACH_DATA_DIR ??= "/run/media/${HACH_DATA_LABEL}-${HACH_SYSTEM_DISK}p${HACH_DATA
 HACH_USER_DIR ??= "/run/media/${HACH_USER_LABEL}-${HACH_SYSTEM_DISK}p${HACH_USER_PART}"
 
 # The only persistent writable places on a RO root, so no exec/suid/dev. nofail: a bad partition must not stop boot.
-HACH_DATA_MOUNT_OPTS ??= "noatime,nosuid,nodev,noexec,nofail"
-HACH_USER_MOUNT_OPTS ??= "noatime,nosuid,nodev,noexec,nofail"
+# No device timeout: a slow udev must delay the services that need the partition, not fail them for good.
+HACH_DATA_MOUNT_OPTS ??= "noatime,nosuid,nodev,noexec,nofail,x-systemd.device-timeout=infinity"
+HACH_USER_MOUNT_OPTS ??= "noatime,nosuid,nodev,noexec,nofail,x-systemd.device-timeout=infinity"
 
 # udev KERNEL match for removable media to automount, e.g. "sd*" (USB) or "sd*|mmcblk0*". Empty: no automount.
 HACH_AUTOMOUNT_DEVICES ??= ""
