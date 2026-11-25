@@ -3,11 +3,15 @@ Description=USB MTP responder
 After=local-fs.target
 # mtp-setup.sh falls back to the hostname for the USB serial.
 After=hec-hostname-from-mac.service
+# p3/p4 are nofail, so local-fs.target doesn't wait for them, serving before p4 mounts shows PC an empty mount point.
+RequiresMountsFor=@@HACH_USER_DIR@@ @@HACH_DATA_DIR@@
 
 [Service]
 Type=simple
 ExecStartPre=/opt/hach/bin/mtp-setup.sh
 ExecStart=/usr/bin/umtprd
+# Not Type=notify: umtprd reports READY before its ep0 loop runs, and a UDC bound that early leaves the PC stuck at
+# "Connecting to device...".
 ExecStartPost=sleep 1
 ExecStartPost=bash -c "ls /sys/class/udc/ > /tmp/cfg/usb_gadget/g1/UDC"
 

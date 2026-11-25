@@ -76,11 +76,20 @@ if [[ -z ${serialNumber} ]]; then
 fi
 log "model='${modelName}' deviceName='${deviceName}' serial='${serialNumber}'"
 
+# Instrument firmware version: the second field of "hach-image <version>" in /etc/sw-versions.
+fwVersion="$(awk '$1 == "hach-image" { print $2; exit }' /etc/sw-versions 2>/dev/null || true)"
+if [[ -z ${fwVersion} ]]; then
+    fwVersion="unknown"
+    log "hach-image version not found in /etc/sw-versions; using '${fwVersion}'"
+fi
+log "firmware_version='${fwVersion}'"
+
 # --- Render umtprd.conf with the current names ----------------------------------------------------------------------
 mkdir -p "${UMTPRD_CONF_PATH%/*}"
 sed -e "s/\(^storage.*\"\)[^\"]*\"$/\1${deviceName}\"/" \
     -e "s/^product.*/product \"${deviceName}\"/" \
     -e "s/^serial.*/serial \"${serialNumber}\"/" \
+    -e "s/^firmware_version.*/firmware_version \"${fwVersion}\"/" \
     "${UMTPRD_TEMPLATE}" > "${UMTPRD_CONF_PATH}"
 
 # --- Composite base --------------------------------------------------------------------------------------------------
