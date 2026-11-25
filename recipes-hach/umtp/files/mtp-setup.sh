@@ -15,7 +15,10 @@ set -euo pipefail
 
 UMTPRD_MOUNT_DIR=/tmp/cfg
 UMTPRD_FUNCTIONFS_MOUNT_DIR=/dev/ffs-mtp
-UMTPRD_CONF_PATH=/etc/umtprd/umtprd.conf
+
+# /etc/umtprd/umtprd.conf links here; rendered each boot from the template (read-only root).
+UMTPRD_TEMPLATE=/usr/share/umtprd/umtprd.conf
+UMTPRD_CONF_PATH=/run/umtprd/umtprd.conf
 GADGET="${UMTPRD_MOUNT_DIR}/usb_gadget/g1"
 
 # Fallback model name if the U-Boot env is unreadable (production provisioning always sets MODEL_NAME).
@@ -68,24 +71,26 @@ deviceName="${modelName} Portable Turbidimeter"
 # string is never left blank on an unprovisioned unit.
 serialNumber="$(fw_printenv -n SERIAL_NUM 2>/dev/null || true)"
 if [[ -z ${serialNumber} ]]; then
-    serialNumber="$(cat /etc/hostname)"
+    serialNumber="$(hostname)"
     log "SERIAL_NUM not set in U-Boot env; using hostname '${serialNumber}'"
 fi
 log "model='${modelName}' deviceName='${deviceName}' serial='${serialNumber}'"
 
-# --- Sync umtprd.conf to the current names ---------------------------------------------------------------------------
-storageNow="$(grep '^storage' "${UMTPRD_CONF_PATH}" | awk -F '"' '{print $4}' || true)"
-productNow="$(grep '^product' "${UMTPRD_CONF_PATH}" | awk -F '"' '{print $2}' || true)"
-serialNow="$(grep '^serial'  "${UMTPRD_CONF_PATH}" | awk -F '"' '{print $2}' || true)"
-if [[ ${storageNow} != "${deviceName}" || ${productNow} != "${deviceName}" || ${serialNow} != "${serialNumber}" ]]; then
-    log "Updating umtprd.conf (storage/product/serial)"
-    sed -i "s/\(^storage.*\"\)[^\"]*\"$/\1${deviceName}\"/" "${UMTPRD_CONF_PATH}"
-    sed -i "s/^product.*/product \"${deviceName}\"/"        "${UMTPRD_CONF_PATH}"
-    sed -i "s/^serial.*/serial \"${serialNumber}\"/"        "${UMTPRD_CONF_PATH}"
-    sync
-else
-    log "umtprd.conf already up to date"
+# Instrument firmware version: the second field of "hach-image <version>" in /etc/sw-versions.
+fwVersion="$(awk '$1 == "hach-image" { print $2; exit }' /etc/sw-versions 2>/dev/null || true)"
+if [[ -z ${fwVersion} ]]; then
+    fwVersion="unknown"
+    log "hach-image version not found in /etc/sw-versions; using '${fwVersion}'"
 fi
+log "firmware_version='${fwVersion}'"
+
+# --- Render umtprd.conf with the current names ----------------------------------------------------------------------
+mkdir -p "${UMTPRD_CONF_PATH%/*}"
+sed -e "s/\(^storage.*\"\)[^\"]*\"$/\1${deviceName}\"/" \
+    -e "s/^product.*/product \"${deviceName}\"/" \
+    -e "s/^serial.*/serial \"${serialNumber}\"/" \
+    -e "s/^firmware_version.*/firmware_version \"${fwVersion}\"/" \
+    "${UMTPRD_TEMPLATE}" > "${UMTPRD_CONF_PATH}"
 
 # --- Composite base --------------------------------------------------------------------------------------------------
 # Drop any stale gadget-networking modules; firmware owns the USB connection.

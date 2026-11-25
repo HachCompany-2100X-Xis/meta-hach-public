@@ -1,0 +1,20 @@
+uuu_version 1.4.0
+
+# @_image | read-only eMMC WIC (SPL, U-Boot, env, partitions), e.g. <product>_<version>.wic, .wic.bmap next to it
+#
+# Blank or broken SOM: the boot ROM loads SPL from the WIC, SPL loads U-Boot from it over USB.
+# Working U-Boot ("fastboot usb 0"): uuu skips the SDP steps.
+# Unlike uuu's built-in emmc_all this never touches the eMMC boot partitions: the SOM boots SPL from the user area.
+#
+# Usage: uuu -bmap -b hach_flash_emmc.uuu <image>.wic
+SDP: boot -f _image
+
+SDPV: delay 1000
+SDPV: write -f _image -skipspl
+SDPV: jump
+
+FB: ucmd setenv fastboot_dev mmc
+FB: ucmd setenv mmcdev 1
+FB: ucmd mmc dev 1
+FB: flash -raw2sparse all _image
+FB: done

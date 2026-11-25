@@ -37,7 +37,22 @@ IMAGE_PREPROCESS_COMMAND:append = " ${@ 'systemd_disable_vt;' \
     if bb.utils.contains('DISTRO_FEATURES', 'systemd', True, False, d) \
         and bb.utils.contains('USE_VT', '0', True, False, d) else ''} "
 
-IMAGE_POSTPROCESS_COMMAND += "fix_filename"
+# The tar, and for a read-only root the raw image (recovery SD) and its zstd copy (.swu).
+HACH_IMAGE_LINK_TYPES = "tar.zst ${@bb.utils.contains('DISTRO_FEATURES', 'hach-rofs', \
+    '${HACH_ROFS_FSTYPE} ${HACH_ROFS_FSTYPE}.zst', '', d)}"
+
+# hach-recovery-image requires this file (var-recovery); the links are only for hach-image.
+IMAGE_POSTPROCESS_COMMAND += "${@'fix_filename' if d.getVar('PN') == 'hach-image' else ''}"
 fix_filename(){
-    ln -f -s ${DEPLOY_DIR_IMAGE}/${PN}-${PROJECT}.rootfs.tar.zst ${DEPLOY_DIR_IMAGE}/${PN}-${MACHINE}.rootfs.tar.zst
+    # Names the swupdate and recovery recipes look for.
+    for t in ${HACH_IMAGE_LINK_TYPES}; do
+        ln -f -s ${DEPLOY_DIR_IMAGE}/${PN}-${PROJECT}.rootfs.$t ${DEPLOY_DIR_IMAGE}/${PN}-${MACHINE}.rootfs.$t
+    done
+
+    # Product-named copies of this build's WIC image, made in IMGDEPLOYDIR so they are deployed (and cleaned) with it.
+    # Hard links: no extra space, and CI archives real files, where a symlink would be archived as an empty file.
+    for t in wic wic.zst wic.bmap; do
+        ln -f ${IMGDEPLOYDIR}/${IMAGE_NAME}.$t \
+            ${IMGDEPLOYDIR}/${HACH_PRODUCT_IMAGE_NAME}_${HACH_PRODUCT_IMAGE_VERSION}.$t
+    done
 }

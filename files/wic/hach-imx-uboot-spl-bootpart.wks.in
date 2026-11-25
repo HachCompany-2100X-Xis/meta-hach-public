@@ -43,23 +43,23 @@
 #   - $: wic help kickstart - for general syntax and options
 #
 #   - To list partitions in the generated WIC image,
-#     $: wic ls tmp/deploy/images/r2503-hw/hach-recovery-image-r2503-hw.wic
+#     $: wic ls tmp/deploy/images/r2503-hw/2100X-2100Xis-Portable-Turbidity-Meter-Recovery.wic
 #
 #   - To inspect the generated WIC image's partitions details, you can use the following command:
-#     $: wic ls tmp/deploy/images/r2503-hw/hach-recovery-image-r2503-hw.wic:1
+#     $: wic ls tmp/deploy/images/r2503-hw/2100X-2100Xis-Portable-Turbidity-Meter-Recovery.wic:1
 #.      - Where ':1' indicates the first partition in the WIC image.
 #         You can change this number to inspect other partitions as needed.
 #
 # Post build, from your Host computer Shell to inspect build WIC Image (not Bitbake Shell):
 #   -  fdisk -u \
 #            -l \
-#            /opt/hachdev/buildsystem/hec/var-imx6ul/build-target/tmp/deploy/images/r2503-hw/hach-recovery-image-r2503-hw.wic
+#            /opt/hachdev/buildsystem/hec/var-imx6ul/build-target/tmp/deploy/images/r2503-hw/2100X-2100Xis-Portable-Turbidity-Meter-Recovery.wic
 #
 #.  - Using loopback device to mount and inspect partitions:
 #     1. Create loopback device for the WIC image:
 #        $: sudo losetup -Pf \
 #                        --show \
-#                       /opt/hachdev/buildsystem/hec/var-imx6ul/build-target/tmp/deploy/images/r2503-hw/hach-recovery-image-r2503-hw.wic
+#                       /opt/hachdev/buildsystem/hec/var-imx6ul/build-target/tmp/deploy/images/r2503-hw/2100X-2100Xis-Portable-Turbidity-Meter-Recovery.wic
 #
 #     2. Inspect using 'lsblk'
 #        $: lsblk -f -o NAME,FSTYPE,LABEL,SIZE /dev/loopX
@@ -108,4 +108,3 @@ part /user --source empty --ondisk mmcblk --fstype=ext4 --label user --align 409
 # Partition table - MSDOS/MBR (legacy)
 # ------------------------------------------------------------------
 bootloader --ptable msdos
-#bootloader --ptable gpt
