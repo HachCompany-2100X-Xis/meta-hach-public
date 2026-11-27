@@ -11,6 +11,7 @@ MFG_PKGS:append = " \
     python3-pyusb \
     python3-protobuf \
     python3-pyzmq \
+    python3-cryptography \
 "
 
 FB_PKGS ?= ""
