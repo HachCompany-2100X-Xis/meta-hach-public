@@ -14,6 +14,10 @@ ExecStart=/usr/bin/umtprd
 # "Connecting to device...".
 ExecStartPost=sleep 1
 ExecStartPost=bash -c "ls /sys/class/udc/ > /tmp/cfg/usb_gadget/g1/UDC"
+# umtprd blocks in endpoint reads that SIGTERM does not wake while a PC holds the session, so a stop sat out the whole
+# 90 s timeout. Unbinding the UDC first ends those reads; the timeout is only the backstop.
+ExecStop=-/bin/bash -c 'echo "" > /tmp/cfg/usb_gadget/g1/UDC'
+TimeoutStopSec=5
 
 [Install]
 WantedBy=multi-user.target
