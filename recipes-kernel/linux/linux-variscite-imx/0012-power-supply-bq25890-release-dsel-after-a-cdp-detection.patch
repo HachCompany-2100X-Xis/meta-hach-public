@@ -1,0 +1,158 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Alex Kaiser <alex.kaiser@hach.com>
+Date: Wed, 11 Nov 2026 18:31:15 -0700
+Subject: [PATCH] power: supply: bq25890: release DSEL after a CDP detection
+
+The BQ25890 and BQ25895 drive DSEL low while D+/D- input detection runs, so
+an external USB mux can hand D+/D- to the charger. The datasheet says DSEL
+is released again once the source type is known, except for MaxCharge
+adapters. The silicon behaves differently after it detects a USB Charging
+Downstream Port (CDP): DSEL stays low. TI documents this as a known
+limitation ("bq25890/5 DSEL Pin & CDP Detection Limitation").
+
+With DSEL low the mux keeps D+/D- on the charger and the USB PHY never
+reaches the host. The device charges at the CDP current limit but never
+enumerates. Seen on an i.MX6ULL board with a TS3USB221A mux: a cable
+plugged in after boot into a PC port that answers as a CDP left REG0B at
+0x56 (CDP, power good) and DSEL low indefinitely, with the gadget stuck in
+the "powered" state. Some PC ports also remove VBUS about 1.5 s after a CDP
+handshake that is not followed by a D+ pull-up, then retry, so the device
+cycles attach and detach every few seconds. A cable present at boot works,
+because the driver resets the chip at probe.
+
+TI's workaround is to set EN_HIZ, which releases DSEL, and clear it again.
+DSEL stays released, charging resumes, and the input current limit is
+unchanged. Setting and clearing EN_HIZ by hand on the board above released
+DSEL, the device enumerated at high speed within about a second, and it
+kept charging as a CDP.
+
+Track VBUS_STAT in the cached state and apply the workaround once per new
+CDP detection, from the interrupt handler and on resume, for the BQ25890
+and BQ25895 only. The BQ25892 has no DSEL pin. Skip it while user space
+forces HiZ through the ONLINE property.
+
+Upstream-Status: Pending
+
+Signed-off-by: Alex Kaiser <alex.kaiser@hach.com>
+---
+ drivers/power/supply/bq25890_charger.c | 64 +++++++++++++++++++++++++++++++++-
+ 1 file changed, 63 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/bq25890_charger.c b/drivers/power/supply/bq25890_charger.c
+index e3c014e..8785025 100644
+--- a/drivers/power/supply/bq25890_charger.c
++++ b/drivers/power/supply/bq25890_charger.c
+@@ -31,6 +31,11 @@
+ #define PUMP_EXPRESS_MAX_TRIES		6
+ #define PUMP_EXPRESS_VBUS_MARGIN_uV	1000000
+ 
++/* REG0B VBUS_STAT value for a USB Charging Downstream Port */
++#define BQ25890_VBUS_STAT_CDP		2
++/* Time spent in HiZ to make the chip release DSEL after a CDP detection */
++#define BQ25890_CDP_DSEL_HIZ_MS		50
++
+ enum bq25890_chip_version {
+ 	BQ25890,
+ 	BQ25892,
+@@ -96,6 +101,7 @@ struct bq25890_init_data {
+ 
+ struct bq25890_state {
+ 	u8 online;
++	u8 vbus_status;
+ 	u8 hiz;
+ 	u8 chrg_status;
+ 	u8 chrg_fault;
+@@ -811,6 +817,7 @@ static int bq25890_get_chip_state(struct bq25890_device *bq,
+ 	} state_fields[] = {
+ 		{F_CHG_STAT,	&state->chrg_status},
+ 		{F_PG_STAT,	&state->online},
++		{F_VBUS_STAT,	&state->vbus_status},
+ 		{F_EN_HIZ,	&state->hiz},
+ 		{F_VSYS_STAT,	&state->vsys_status},
+ 		{F_BOOST_FAULT, &state->boost_fault},
+@@ -836,6 +843,49 @@ static int bq25890_get_chip_state(struct bq25890_device *bq,
+ 	return 0;
+ }
+ 
++/*
++ * BQ25890/BQ25895 erratum: after D+/D- detection resolves a Charging
++ * Downstream Port, the chip keeps DSEL low, unlike the datasheet. DSEL drives
++ * the external USB mux, so D+/D- stay on the charger and the USB PHY never
++ * reaches the host: the device charges but does not enumerate. TI's
++ * workaround is to enter HiZ, which releases DSEL, and leave it again. DSEL
++ * stays released and charging resumes with the detected input current limit.
++ *
++ * Applied once per new CDP detection, i.e. when the input comes online as a
++ * CDP or an online input changes to CDP. Not applied while the user forces
++ * HiZ through the ONLINE property.
++ */
++static int bq25890_release_dsel_after_cdp(struct bq25890_device *bq,
++					  const struct bq25890_state *old,
++					  const struct bq25890_state *new)
++{
++	int ret;
++
++	if (bq->chip_version != BQ25890 && bq->chip_version != BQ25895)
++		return 0;
++
++	if (!new->online || new->hiz ||
++	    new->vbus_status != BQ25890_VBUS_STAT_CDP)
++		return 0;
++
++	if (old->online && old->vbus_status == BQ25890_VBUS_STAT_CDP)
++		return 0;
++
++	ret = bq25890_field_write(bq, F_EN_HIZ, 1);
++	if (ret < 0)
++		return ret;
++
++	msleep(BQ25890_CDP_DSEL_HIZ_MS);
++
++	ret = bq25890_field_write(bq, F_EN_HIZ, 0);
++	if (ret < 0)
++		return ret;
++
++	dev_info(bq->dev, "CDP detected, released DSEL\n");
++
++	return 0;
++}
++
+ static irqreturn_t __bq25890_handle_irq(struct bq25890_device *bq)
+ {
+ 	bool adc_conv_rate, new_adc_conv_rate;
+@@ -862,6 +912,10 @@ static irqreturn_t __bq25890_handle_irq(struct bq25890_device *bq)
+ 		new_state.hiz = 1;
+ 	}
+ 
++	ret = bq25890_release_dsel_after_cdp(bq, &bq->state, &new_state);
++	if (ret < 0)
++		goto error;
++
+ 	/* Should period ADC sampling be enabled? */
+ 	adc_conv_rate = bq->state.online && !bq->state.hiz;
+ 	new_adc_conv_rate = new_state.online && !new_state.hiz;
+@@ -1635,13 +1689,21 @@ static int bq25890_resume(struct device *dev)
+ {
+ 	int ret;
+ 	struct bq25890_device *bq = dev_get_drvdata(dev);
++	struct bq25890_state new_state;
+ 
+ 	mutex_lock(&bq->lock);
+ 
+-	ret = bq25890_get_chip_state(bq, &bq->state);
++	ret = bq25890_get_chip_state(bq, &new_state);
++	if (ret < 0)
++		goto unlock;
++
++	/* A CDP may have been plugged in while suspended. */
++	ret = bq25890_release_dsel_after_cdp(bq, &bq->state, &new_state);
+ 	if (ret < 0)
+ 		goto unlock;
+ 
++	bq->state = new_state;
++
+ 	/* Re-enable ADC only if charger is plugged in. */
+ 	if (bq->state.online) {
+ 		ret = bq25890_field_write(bq, F_CONV_RATE, 1);
+-- 
+2.43.0
