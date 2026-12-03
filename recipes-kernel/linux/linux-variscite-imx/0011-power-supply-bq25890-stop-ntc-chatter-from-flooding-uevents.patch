@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Devang Patel <dpatel@hach.com>
+Date: Wed, 2 Dec 2026 10:00:00 -0700
+Subject: [PATCH] power: supply: bq25890: stop NTC chatter from flooding
+ uevents
+
+Every property read re-ran the interrupt handler, which calls
+power_supply_changed() whenever the chip state differs from the cached
+one. A uevent reads every property, so one event could raise the next.
+
+The NTC fault bits are what keep it going. An ADC conversion disturbs the
+TS comparators (TI E2E 1505773), so the bits change from one read to the
+next on battery, and near a TS threshold while charging. Each change
+raises an interrupt and another event. The power_supply wakeup source is
+never released, suspend blocks in /sys/power/wakeup_count, and at boot
+udev falls so far behind that the data partitions appear minutes late.
+
+- A property read takes its own snapshot and leaves the cached state and
+  the event to the interrupt thread, so building an event cannot raise
+  another, and a real change is never swallowed.
+- An NTC-only change raises no event: no property reported it until now.
+  The interrupt is still counted as handled.
+- Report the NTC state through HEALTH (HOT/WARM/COOL/COLD) while input
+  power is present, so user space can see why charging stopped.
+
+Upstream-Status: Pending
+
+Signed-off-by: Devang Patel <dpatel@hach.com>
+---
+ drivers/power/supply/bq25890_charger.c | 41 ++++++++++++++++++++------
+ 1 file changed, 32 insertions(+), 9 deletions(-)
+
+diff --git a/drivers/power/supply/bq25890_charger.c b/drivers/power/supply/bq25890_charger.c
+index e3c014e..c0eeb60 100644
+--- a/drivers/power/supply/bq25890_charger.c
++++ b/drivers/power/supply/bq25890_charger.c
+@@ -452,7 +452,8 @@ static bool bq25890_is_adc_property(enum power_supply_property psp)
+ 	}
+ }
+ 
+-static irqreturn_t __bq25890_handle_irq(struct bq25890_device *bq);
++static int bq25890_get_chip_state(struct bq25890_device *bq,
++				  struct bq25890_state *state);
+ 
+ static int bq25890_get_vbus_voltage(struct bq25890_device *bq)
+ {
+@@ -473,9 +474,9 @@ static void bq25890_update_state(struct bq25890_device *bq,
+ 	int ret;
+ 
+ 	mutex_lock(&bq->lock);
+-	/* update state in case we lost an interrupt */
+-	__bq25890_handle_irq(bq);
+-	*state = bq->state;
++	/* Snapshot only: the cached state and power_supply_changed() belong to the IRQ thread. */
++	if (bq25890_get_chip_state(bq, state) < 0)
++		*state = bq->state;
+ 	do_adc_conv = (!state->online || state->hiz) && bq25890_is_adc_property(psp);
+ 	if (do_adc_conv)
+ 		bq25890_field_write(bq, F_CONV_START, 1);
+@@ -486,6 +487,26 @@ static void bq25890_update_state(struct bq25890_device *bq,
+ 			ret, !ret, 25000, 1000000);
+ }
+ 
++static int bq25890_ntc_health(const struct bq25890_state *state)
++{
++	/* TS is only biased with input power; on battery the NTC bits mean nothing. */
++	if (!state->online)
++		return POWER_SUPPLY_HEALTH_GOOD;
++
++	switch (state->ntc_fault) {
++	case NTC_FAULT_HOT:
++		return POWER_SUPPLY_HEALTH_HOT;
++	case NTC_FAULT_WARM:
++		return POWER_SUPPLY_HEALTH_WARM;
++	case NTC_FAULT_COOL:
++		return POWER_SUPPLY_HEALTH_COOL;
++	case NTC_FAULT_COLD:
++		return POWER_SUPPLY_HEALTH_COLD;
++	default:
++		return POWER_SUPPLY_HEALTH_GOOD;
++	}
++}
++
+ static int bq25890_power_supply_get_property(struct power_supply *psy,
+ 					     enum power_supply_property psp,
+ 					     union power_supply_propval *val)
+@@ -538,16 +559,16 @@ static int bq25890_power_supply_get_property(struct power_supply *psy,
+ 		break;
+ 
+ 	case POWER_SUPPLY_PROP_HEALTH:
+-		if (!state.chrg_fault && !state.bat_fault && !state.boost_fault)
+-			val->intval = POWER_SUPPLY_HEALTH_GOOD;
+-		else if (state.bat_fault)
++		if (state.bat_fault)
+ 			val->intval = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
+ 		else if (state.chrg_fault == CHRG_FAULT_TIMER_EXPIRED)
+ 			val->intval = POWER_SUPPLY_HEALTH_SAFETY_TIMER_EXPIRE;
+ 		else if (state.chrg_fault == CHRG_FAULT_THERMAL_SHUTDOWN)
+ 			val->intval = POWER_SUPPLY_HEALTH_OVERHEAT;
+-		else
++		else if (state.chrg_fault || state.boost_fault)
+ 			val->intval = POWER_SUPPLY_HEALTH_UNSPEC_FAILURE;
++		else
++			val->intval = bq25890_ntc_health(&state);
+ 		break;
+ 
+ 	case POWER_SUPPLY_PROP_PRECHARGE_CURRENT:
+@@ -825,8 +846,10 @@ static irqreturn_t __bq25890_handle_irq(struct bq25890_device *bq)
+ 	if (ret < 0)
+ 		return IRQ_NONE;
+ 
++	/* NTC alone raises no event: the ADC makes it chatter near a TS threshold. */
++	bq->state.ntc_fault = new_state.ntc_fault;
+ 	if (!memcmp(&bq->state, &new_state, sizeof(new_state)))
+-		return IRQ_NONE;
++		return IRQ_HANDLED;
+ 
+ 	/*
+ 	 * Restore HiZ bit in case it was set by user. The chip does not retain
