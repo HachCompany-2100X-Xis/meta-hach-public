@@ -21,6 +21,9 @@ DISTROOVERRIDES:append:qemuall = ":${DISTRO}-qemu"
 # Add Hach read-only filesystem configuration as part of the distro setup.
 require conf/distro/include/hach-rofs.inc
 
+# CRA access control (signed tokens instead of shared keys and passwords), off unless a product turns it on.
+require conf/distro/include/hach-cra.inc
+
 # Name of delivered images: <name>_<version>.swu/.wic.zst and <name>-Recovery_<version>.wic.zst. A product distro conf
 # sets its own.
 HACH_PRODUCT_IMAGE_NAME ??= "hach-image-${PROJECT}"
