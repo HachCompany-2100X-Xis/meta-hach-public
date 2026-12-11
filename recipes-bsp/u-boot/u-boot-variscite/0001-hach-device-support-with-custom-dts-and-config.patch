@@ -696,7 +696,7 @@ index a2ec5b77dc6..8977355a59c 100644
  					"setenv fdt_file ${soc_type}-${som}-${carrier}-${storage}-${mmc0_dev}.dtb; " \
  				"fi; " \
  			"fi; " \
-@@ -223,7 +225,14 @@
+@@ -223,7 +225,13 @@
  			"if test \"${fdt_file}\" = undefined; then " \
  				"echo WARNING: Could not determine dtb to use; " \
  			"fi; " \
@@ -706,7 +706,6 @@ index a2ec5b77dc6..8977355a59c 100644
 +		"fi;\0" \
 +	"MODEL_NAME=2100X\0" \
 +	"MODEL_TYPE=EPA\0" \
-+	"SERIAL_NUM=1234567890\0" \
 +	"FACTORY_RESET=no\0" \
 +	"TEST_MODE=off\0"
  
