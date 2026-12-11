@@ -12,6 +12,8 @@ The button still brings the charger out of ship mode; that path does not
 depend on this bit. Clear it right after the watchdog is disabled so the
 setting survives every reset the driver performs.
 
+Upstream-Status: Pending
+
 Signed-off-by: Devang Patel <dpatel@hach.com>
 ---
  drivers/power/supply/bq25890_charger.c | 7 +++++++
