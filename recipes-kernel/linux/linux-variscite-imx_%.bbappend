@@ -22,6 +22,7 @@ SRC_URI:append = " \
     file://defconfig \
     file://power-management.cfg \
     file://sdma-embedded.cfg \
+    file://cve-debug-info.cfg \
     \
     file://${BASE_DTSI} \
     file://${HACH_DTS_FILENAME} \
@@ -95,3 +96,9 @@ python () {
         for t in d.getVar('KERNEL_IMAGETYPES').split():
             d.delVar('pkg_postinst:%s-image-%s' % (d.getVar('KERNEL_PACKAGE_NAME'), t.lower()))
 }
+
+# NVD's CPE is linux:linux_kernel as name convention (vendor:product)
+CVE_PRODUCT = "linux:linux_kernel"
+
+# With DWARF, -src picks up generated mach-types.h, whose header comment names the source path. Debug-only, not shipped.
+INSANE_SKIP:${PN}-src += "buildpaths"
