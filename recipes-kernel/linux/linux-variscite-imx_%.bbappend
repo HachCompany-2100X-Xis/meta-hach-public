@@ -102,3 +102,6 @@ CVE_PRODUCT = "linux:linux_kernel"
 
 # With DWARF, -src picks up generated mach-types.h, whose header comment names the source path. Debug-only, not shipped.
 INSANE_SKIP:${PN}-src += "buildpaths"
+
+# The CVE filter reads the kernel source and build trees, which a kernel restored from sstate lacks.
+do_populate_cyclonedx[depends] += "${PN}:do_compile"
