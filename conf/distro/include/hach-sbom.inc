@@ -34,8 +34,8 @@ CYCLONEDX_EXTRA_RUNTIME_RECIPES = "magic_enum sqlitecpp valijson etl"
 # them. Closing that needs CYCLONEDX_EXTRA_BOM_FILES from a recipe-generated document.
 
 # Marks kernel CVEs whose affected files were never compiled as not_affected (needs kernel DWARF, cve-debug-info.cfg).
-# Uses OE-core's pinned CVE List. CI can follow the latest with:
-#   SRCREV:pn-sbom-cve-check-update-cvelist-native = "${AUTOREV}"
+# Uses OE-core's pinned CVE List; CI follows the latest (AUTOREV via yocto_builder.sh). A stale list leaves newer
+# kernel CVEs unfiltered.
 CYCLONEDX_VEX_ADD_KERNEL_CVE = "1"
 
 # Default "1" splits "A AND B" into separate licence entries, which DependencyTrack may read as alternatives rather
