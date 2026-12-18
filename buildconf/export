@@ -8,9 +8,6 @@ CRBFL="\e[31m\e[1m\e[5m"; LF="\n"; TB="\t";
 # defaults:
 PROJECT_NAME=""
 LAYER="public"
-QEMU_MACHINE="qemux86-64"
-
-QEMU_BUILD="false"
 
 SYNC_REPO="false"
 SYNC_DETACH="false"
@@ -53,7 +50,6 @@ usage() {
         echo -e "${TB}${TB}• ${name}: ${description}"
     done
 
-    echo -e "${TB}-q \t\t\t\tbuild for qemu (ie. \"host build\") instead of real hardware"
     echo -e "${TB}-o \t\t\t\tbuild the open source public layer only"
     echo -e "${TB}-s \t\t\t\trepo init/sync Yocto metadata for project"
     echo -e "${TB}-d \t\t\t\trepo sync with detach HEAD (-d) option"
@@ -128,7 +124,6 @@ main(){
                 # Move past argument.
                 shift
                 ;;
-            -q) QEMU_BUILD="true" ;;
             -o) LAYER="public" ;;
             -s) SYNC_REPO="true" ;;
             -d) SYNC_REPO="true" ; SYNC_DETACH="true" ;;
@@ -147,12 +142,6 @@ main(){
         shift
     done
 
-    # Public build of QEMU is not possible.
-    if [[ "$LAYER" == "public" && "$QEMU_BUILD" == true ]]; then
-        echo -e "${LF}${CR}ERROR: QEMU does not support a build using public layer only.${CE}"
-        return 1
-    fi
-    
     # Sanity check, System must have PROJECT_NAME name if it is being setup for very first time.
     if [[ "$PROJECT_NAME" == "" ]]; then
         echo -e "${LF}${CR}ERROR: A PROJECT name is missing!, Yocto must have PROJECT name.${CE}"
@@ -160,11 +149,7 @@ main(){
         return 1
     fi
 
-    if [[ "$QEMU_BUILD" == "true" ]]; then
-        echo -e "${CW}MACHINE_NAME${CE}:${TB}${CG}${QEMU_MACHINE}${CE}"
-    else
-        echo -e "${CW}MACHINE_NAME${CE}:${TB}${CG}${PROJECT_NAME}-hw${CE}"
-    fi
+    echo -e "${CW}MACHINE_NAME${CE}:${TB}${CG}${PROJECT_NAME}-hw${CE}"
 
     #
     #   1. ${BASH_SOURCE[0]} is whatever you typed, ie. the 'export' symlink at the tree root.
@@ -177,11 +162,7 @@ main(){
     fi
     echo -e "${CW}WDIR:${CE}${TB}${TB}${CG}${WDIR}${CE}"
 
-    # Use different directories for target build vs QEMU to keep build trees isolated. 
     BUILDDIR="${WDIR}/build-target"
-    if [[ "$QEMU_BUILD" == "true" ]]; then
-        BUILDDIR="${WDIR}/build-host"
-    fi
 
     if [[ "$SYNC_REPO" == "true" ]]; then
         echo -e "${CW}Syncing Yocto metadata using repo manifest at ${MANIFEST_URL[$PROJECT_NAME]}...${CE}"
@@ -232,15 +213,6 @@ main(){
     echo -e "${CW}DISTRO:${CE}${TB}${TB}${CG}${distroName}${CE}"
     echo -e "${CW}IMAGE:${CE}${TB}${TB}${CG}${LAYER}${CE}"
     echo -e "${CW}BUILDDIR:${CE}${TB}${CG}${BUILDDIR}${CE}${LF}"
-
-    # Delete the MACHINE= line for qemu if it exists. Do this even if qemu is enabled, so wwhen it's added again below
-    # it isn't duplicated.
-    sed -i "/^MACHINE = \"${QEMU_MACHINE}\"/d" conf/local.conf
-
-    if [[ "$QEMU_BUILD" == "true" ]]; then
-        # add a MACHINE=${QEMU_MACHINE} line after the MACHINE??= line
-        sed -i "/^MACHINE ??=/a MACHINE = \"${QEMU_MACHINE}\"" conf/local.conf 
-    fi
 }
 
 main "$@"

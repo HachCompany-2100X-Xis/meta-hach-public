@@ -21,9 +21,6 @@ inherit systemd
 SYSTEMD_SERVICE:${PN} = "umtprd.service"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
-# disable service on qemu images to avoid errors due to missing kernel modules
-SYSTEMD_AUTO_ENABLE:${PN}:qemuall = "disable"
-
 inherit pkgconfig
 
 # mtp-setup.sh is a bash script (uses [[ ]], functions, strict mode).

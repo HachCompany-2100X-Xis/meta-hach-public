@@ -16,7 +16,6 @@ MACHINEOVERRIDES =. "hach-common:"
 DISTRO = "${PROJECT}-sw"
 DISTRO_NAME = "Hach Embedded Yocto"
 DISTROOVERRIDES =. "${DISTRO}:"
-DISTROOVERRIDES:append:qemuall = ":${DISTRO}-qemu"
 
 # Add Hach read-only filesystem configuration as part of the distro setup.
 require conf/distro/include/hach-rofs.inc
@@ -50,12 +49,7 @@ TARGET_VENDOR = "-hach"
 SDKPATHINSTALL = "/opt/hachdev/sdk/hec/${PROJECT}/target"
 
 # Track the libgpiod v2 API rather than a specific patch release.
-PREFERRED_VERSION_libgpiod:qemuall = "2.%"
 PREFERRED_VERSION_libgpiod:var-som = "2.%"
-
-# Use the non-imx version of QEMU, since the imx one fails to build on the host. Must be an exact version: a '10.%'
-# wildcard would also match meta-imx's 10.2.5.imx and win on version comparison.
-PREFERRED_VERSION_qemu-system-native:qemuall = "10.2.0"
 
 # Include a /etc/buildinfo file on the rootfs with build info (eg. image name). Additional variables can be added below.
 INHERIT += "image-buildinfo"
