@@ -15,7 +15,10 @@ CYCLONEDX_IMAGE_VENDOR = "Hach"
 CYCLONEDX_IMAGE_ADD_CPE_AND_PURL = "1"
 CYCLONEDX_EXPORT_SBOM = "bom.json"
 
-CYCLONEDX_EXPORT_VEX = "vex.json"
+# meta-cyclonedx writes two VEX files: a base one, and a checked one that adds the kernel statements. CI uploads
+# vex.json, so give that name to the checked one.
+CYCLONEDX_EXPORT_SBOM_CVE_CHECK_VEX = "vex.json"
+CYCLONEDX_EXPORT_VEX = "vex-base.json"
 
 # Keep the internal remote out of the image PURL, set the public GitHub url once this layer is published.
 CYCLONEDX_IMAGE_PURL_REPOSITORY_URL = ""
@@ -37,6 +40,10 @@ CYCLONEDX_EXTRA_RUNTIME_RECIPES = "magic_enum sqlitecpp valijson etl"
 # Uses OE-core's pinned CVE List; CI follows the latest (AUTOREV via yocto_builder.sh). A stale list leaves newer
 # kernel CVEs unfiltered.
 CYCLONEDX_VEX_ADD_KERNEL_CVE = "1"
+
+# The image's kernel CVE check can rerun alone (e.g. a new CVE List). Make it build the kernel first so the trees
+# it reads exist and match the kernel's facts (see the kernel bbappend).
+do_cyclonedx_sbom_cve_check[depends] += "virtual/kernel:do_populate_cyclonedx"
 
 # Default "1" splits "A AND B" into separate licence entries, which DependencyTrack may read as alternatives rather
 # than combined obligations (DT issue #170). 64 components here are affected. Set to "0" once confirmed against DT.
