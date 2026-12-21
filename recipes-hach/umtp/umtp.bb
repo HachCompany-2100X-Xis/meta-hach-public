@@ -10,18 +10,16 @@ SRC_URI = " \
     file://umtprd.service \
 "
 
-# Version - v1.8.1+ (umtprd-1.8.1-57-g2c7fe10). 1.3.6+ reports size changes (IN_MODIFY) and 1.5.1+ renames
-# (IN_MOVED_*); 0.14.1 announced a file once at creation, so a PC saw exports at 0 bytes (BLKJK-350).
-# https://github.com/HachCompany-HQSeries/uMTP-Responder/commit/2c7fe109cf6e7f67b998aad0c1d1abf4245bab28
-SRCREV = "2c7fe109cf6e7f67b998aad0c1d1abf4245bab28"
+# Version - v1.8.1+ (umtprd-1.8.1-60-g486d736). 1.3.6+ reports size changes (IN_MODIFY) and 1.5.1+ renames
+# (IN_MOVED_*); 0.14.1 announced a file once at creation, so a PC saw exports at 0 bytes (BLKJK-350). 486d736 also
+# re-reads the size on IN_MODIFY, so a file that grows while the PC is connected is not served truncated.
+# https://github.com/HachCompany-HQSeries/uMTP-Responder/commit/486d736ed9190b3f38df08be9a161ba51ab3de92
+SRCREV = "486d736ed9190b3f38df08be9a161ba51ab3de92"
 
 # Configure the systemd service.
 inherit systemd
 SYSTEMD_SERVICE:${PN} = "umtprd.service"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
-
-# disable service on qemu images to avoid errors due to missing kernel modules
-SYSTEMD_AUTO_ENABLE:${PN}:qemuall = "disable"
 
 inherit pkgconfig
 

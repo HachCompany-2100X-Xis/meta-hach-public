@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Devang Patel <dpatel@hach.com>
+Date: Fri, 11 Dec 2026 10:00:00 -0700
+Subject: [PATCH] power: supply: bq25890: disable the BATFET full system reset
+
+BATFET_RST_EN powers up set, and the chip reset at probe sets it again.
+With it set, holding QON low for tQON_RST turns the BATFET off and back on,
+which power-cycles the whole board. On this board QON is the power button,
+so a long press meant to power the meter off could instead reset it.
+
+The button still brings the charger out of ship mode; that path does not
+depend on this bit. Clear it right after the watchdog is disabled so the
+setting survives every reset the driver performs.
+
+Upstream-Status: Pending
+
+Signed-off-by: Devang Patel <dpatel@hach.com>
+---
+ drivers/power/supply/bq25890_charger.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+--- a/drivers/power/supply/bq25890_charger.c
++++ b/drivers/power/supply/bq25890_charger.c
+@@ -1044,6 +1044,13 @@ static int bq25890_hw_init(struct bq2589
+ 		return ret;
+ 	}
+ 
++	/* a long press of the power button (QON) must not cut and restore the battery */
++	ret = bq25890_field_write(bq, F_BATFET_RST_EN, 0);
++	if (ret < 0) {
++		dev_dbg(bq->dev, "Disabling BATFET reset failed %d\n", ret);
++		return ret;
++	}
++
+ 	/* initialize currents/voltages and other parameters */
+ 	ret = bq25890_rw_init_data(bq);
+ 	if (ret)
+-- 
+2.43.0

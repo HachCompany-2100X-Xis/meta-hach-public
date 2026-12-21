@@ -16,10 +16,15 @@ MACHINEOVERRIDES =. "hach-common:"
 DISTRO = "${PROJECT}-sw"
 DISTRO_NAME = "Hach Embedded Yocto"
 DISTROOVERRIDES =. "${DISTRO}:"
-DISTROOVERRIDES:append:qemuall = ":${DISTRO}-qemu"
 
 # Add Hach read-only filesystem configuration as part of the distro setup.
 require conf/distro/include/hach-rofs.inc
+
+# CRA access control (signed tokens instead of shared keys and passwords), off unless a product turns it on.
+require conf/distro/include/hach-cra.inc
+
+# SBOM (CycloneDX) and VEX settings.
+require conf/distro/include/hach-sbom.inc
 
 # Name of delivered images: <name>_<version>.swu/.wic.zst and <name>-Recovery_<version>.wic.zst. A product distro conf
 # sets its own.
@@ -44,12 +49,7 @@ TARGET_VENDOR = "-hach"
 SDKPATHINSTALL = "/opt/hachdev/sdk/hec/${PROJECT}/target"
 
 # Track the libgpiod v2 API rather than a specific patch release.
-PREFERRED_VERSION_libgpiod:qemuall = "2.%"
 PREFERRED_VERSION_libgpiod:var-som = "2.%"
-
-# Use the non-imx version of QEMU, since the imx one fails to build on the host. Must be an exact version: a '10.%'
-# wildcard would also match meta-imx's 10.2.5.imx and win on version comparison.
-PREFERRED_VERSION_qemu-system-native:qemuall = "10.2.0"
 
 # Include a /etc/buildinfo file on the rootfs with build info (eg. image name). Additional variables can be added below.
 INHERIT += "image-buildinfo"
@@ -97,41 +97,6 @@ TOOLCHAIN_HOST_TASK:append = " \
     nativesdk-python3-openpyxl \
     nativesdk-python3-protobuf \
 "
-
-# Software Bill of Materials (SBOM) configuration for CycloneDX
-# - [https://github.com/HachCompany-Common/meta-cyclonedx/tree/wrynose]
-# Minimal config: https://github.com/HachCompany-Common/meta-cyclonedx/blob/wrynose/README.md#minimal-sbom-configuration
-INHERIT += "cyclonedx-export"
-CYCLONEDX_EXPORT_DIR = "${DEPLOY_DIR}/${PN}/cyclonedx-export"
-CYCLONEDX_SPEC_VERSION = "1.6"
-CYCLONEDX_RUNTIME_PACKAGES_ONLY = "1"
-CYCLONEDX_ADD_VULN_TIMESTAMPS = "1"
-CYCLONEDX_ADD_COMPONENT_SCOPES = "0"
-CYCLONEDX_ADD_COMPONENT_LICENSES = "1"
-CYCLONEDX_IMAGE_VERSION = "${IMAGE_VERSION}.${IMAGE_BUILD_NUMBER}"
-CYCLONEDX_EXPORT_SBOM = "bom.json"
-CYCLONEDX_EXPORT_VEX = "vex.json"
-
-# These are static or header-only, so they produce no rootfs package and CYCLONEDX_RUNTIME_PACKAGES_ONLY drops them,
-# even though their code is linked into the shipped blogic binary. googletest is deliberately absent (test-only).
-CYCLONEDX_EXTRA_RUNTIME_RECIPES = "magic_enum sqlitecpp valijson etl"
-
-# Still uncovered: simdjson and json_struct are vendored under hec_fw/*/3rd_party with no recipe, so Yocto cannot see
-# them. Closing that needs CYCLONEDX_EXTRA_BOM_FILES from a recipe-generated document.
-
-# Marks kernel CVEs whose affected files were never compiled as not_affected, which is most of them. Off by default
-# here because it clones CVEProject/cvelistV5 at AUTOREV on every build - enable in CI/release builds only.
-#CYCLONEDX_VEX_ADD_KERNEL_CVE = "1"
-
-# Default "1" splits "A AND B" into separate licence entries, which DependencyTrack may read as alternatives rather
-# than combined obligations (DT issue #170). 64 components here are affected. Set to "0" once confirmed against DT.
-#CYCLONEDX_SPLIT_LICENSE_EXPRESSIONS = "0"
-
-# CycloneDX above is our SBOM of record, so drop Yocto's own SPDX generator. Uncomment to generate Yocto SPDX 3.0 & VEX
-# alongside (or instead of) CycloneDX.
-INHERIT:remove = "create-spdx"
-#INHERIT += "create-spdx-3.0"
-#INHERIT += "vex"
 
 # Bitbake command line variables to allow CI to control the build parameters.
 BLOGIC_BRANCH ??= "develop"

@@ -22,6 +22,7 @@ SRC_URI:append = " \
     file://defconfig \
     file://power-management.cfg \
     file://sdma-embedded.cfg \
+    file://cve-debug-info.cfg \
     \
     file://${BASE_DTSI} \
     file://${HACH_DTS_FILENAME} \
@@ -30,6 +31,9 @@ SRC_URI:append = " \
     file://0007-i2c-imx-mark-the-adapter-suspended-before-gating-the-clock.patch \
     file://0009-usb-chipidea-do-not-flush-the-frozen-otg-workqueue-in-suspend.patch \
     file://0010-power-supply-bq25890-make-the-recharge-threshold-configurable.patch \
+    file://0011-power-supply-bq25890-stop-ntc-chatter-from-flooding-uevents.patch \
+    file://0012-power-supply-bq25890-release-dsel-after-a-cdp-detection.patch \
+    file://0013-power-supply-bq25890-disable-the-batfet-full-system-reset.patch \
 "
 
 KBUILD_DEFCONFIG:imx6ul-var-dart = ""
@@ -92,3 +96,15 @@ python () {
         for t in d.getVar('KERNEL_IMAGETYPES').split():
             d.delVar('pkg_postinst:%s-image-%s' % (d.getVar('KERNEL_PACKAGE_NAME'), t.lower()))
 }
+
+# NVD's CPE is linux:linux_kernel as name convention (vendor:product)
+CVE_PRODUCT = "linux:linux_kernel"
+
+# With DWARF, -src picks up generated mach-types.h, whose header comment names the source path. Debug-only, not shipped.
+INSANE_SKIP:${PN}-src += "buildpaths"
+
+# The image's kernel CVE check compares the kernel source and build trees with a fingerprint recorded here. Facts
+# restored from sstate describe another build's trees, so the check would skip. Always run this task after a real
+# compile instead.
+do_populate_cyclonedx[depends] += "${PN}:do_compile"
+deltask do_populate_cyclonedx_setscene

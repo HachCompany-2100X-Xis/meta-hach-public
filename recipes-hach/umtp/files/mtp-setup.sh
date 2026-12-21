@@ -94,8 +94,11 @@ sed -e "s/\(^storage.*\"\)[^\"]*\"$/\1${deviceName}\"/" \
 
 # --- Composite base --------------------------------------------------------------------------------------------------
 # Drop any stale gadget-networking modules; firmware owns the USB connection.
-modprobe -r g_ether usb_f_rndis usb_f_ecm libcomposite u_ether 2>/dev/null || true
-modprobe libcomposite
+# A kernel without module support (no /proc/modules) has the gadget drivers built in.
+if [[ -e /proc/modules ]]; then
+    modprobe -r g_ether usb_f_rndis usb_f_ecm libcomposite u_ether 2>/dev/null || true
+    modprobe libcomposite
+fi
 
 mkdir -p "${UMTPRD_MOUNT_DIR}"
 if ! grep -qs " ${UMTPRD_MOUNT_DIR} configfs " /proc/mounts; then

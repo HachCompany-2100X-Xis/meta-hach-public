@@ -4,6 +4,10 @@ PACKAGE_ARCH = "${MACHINE_ARCH}"
 OPENSSH_HOST_KEY_DIR = "${HACH_DATA_DIR}/misc/ssh"
 OPENSSH_HOST_KEY_DIR_READONLY_CONFIG = "${HACH_DATA_DIR}/misc/ssh"
 
+# ed25519 host key instead of the upstream default ECDSA P-256.
+PACKAGECONFIG:remove = "hostkey-ecdsa"
+PACKAGECONFIG:append = " hostkey-ed25519"
+
 # Generate keys only once the data partition is mounted; keep keys an older image (or update.sh) left in /etc/ssh.
 do_install:append() {
     install -d ${D}${systemd_system_unitdir}/sshdgenkeys.service.d
