@@ -102,6 +102,9 @@ TOOLCHAIN_HOST_TASK:append = " \
 BLOGIC_BRANCH ??= "develop"
 BLOGIC_COMMIT ??= "${AUTOREV}"
 
+# Recipes fetched from private GitHub repos. Each layer appends its own in layer.conf, CI fetches them first.
+HACH_GITHUB_RECIPES ??= ""
+
 # Show FW_BRANCH and FW_COMMIT to bitbake stdout on console (TODO: remove this once we have a better way to show this)
 BUILDCFG_VARS:append = " \
     BLOGIC_BRANCH \
